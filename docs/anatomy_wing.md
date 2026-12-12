@@ -876,3 +876,32 @@ connected region there. The measurements are from the meshes. A physical print r
 ```
 python tools/wing_plumage_study.py out/plumage.png --check
 ```
+
+### Giving the feathers an edge
+
+In soft light the tips of the coverts blended into the long feathers beneath them. Halfway
+through the fold the three rows were hard to follow. The right column shows a second version
+of the same wing. Each short feather ends in a narrow bevel with a recessed strip below it.
+Each long feather has a broad sloping vane, a raised shaft and a small notch in the outline
+where it meets the next feather. All of these surfaces share one closed mesh.
+
+![The smooth and stepped feather edges at the same scale and lighting, with the shoulder visible at half fold.](images/wing_feather_edges.png)
+
+The grid puts more vertices along the shaft and either side of each overlap. The flat parts
+need fewer vertices. Broadening the bevels and softening the underwing helped keep the edges
+thick enough to print as the feathers gathered.
+
+| Pose on the 32 mm figure | Smooth relief below 0.2 mm | Stepped overlaps below 0.2 mm | Stepped overlaps below 0.3 mm | Triangles with stepped overlaps |
+| --- | ---: | ---: | ---: | ---: |
+| Spread | 0.64% | 0.54% | 0.87% | 76,960 |
+| Half folded | 0.09% | 0.43% | 0.62% | 76,890 |
+| Folded | 0.69% | 0.84% | 1.43% | 71,448 |
+
+The same area check shows a small increase in thin edges as the wing closes. The standard
+print report passed in these three poses. In each pose the skin enclosed all 4,568 sampled
+bone and muscle vertices. The wing was watertight and Blender found no self-intersections
+at 17 equally spaced folds. The shoulder still uses the moulded skin at five-eighths fold.
+
+```
+python tools/wing_plumage_study.py out/edges.png --edges --check
+```

@@ -2,8 +2,10 @@
 
     python -m pip install manifold3d==3.5.1 "Pillow>=10.1"
     python tools/wing_plumage_study.py out/plumage.png --check
+    python tools/wing_plumage_study.py out/edges.png --edges --check
 
 Both wings use the seated shoulder and rounded elbow on one reference figure.
+With --edges, compare the smooth relief and the individually edged feathers.
 The optional check samples each exposed wing triangle after union with the body.
 """
 
@@ -168,13 +170,8 @@ class Plumage:
     shape = (FLIGHTS * 14 + 1, 93)
 
     @staticmethod
-    def surface(u, grid, fold):
+    def relief(u, grid, fold):
         t, domes = covert_grid(u[:, :1], grid, fold)
-        spread = section(u, t, False)
-        folded = section(u, t, True)
-        front, rear, along, depths = ((1 - fold) * a + fold * b for a, b in zip(spread, folded))
-        xy = front + (rear - front) * along + bow(u, along[:, :, 0], fold)
-
         height = flight_relief(u, t, fold)
         for i in reversed(range(len(ROW_TIPS))):
             edge = grid - ROW_TIPS[i]
@@ -188,8 +185,17 @@ class Plumage:
         fade = .66 + .34 * smooth((1 - u) / .28)
         height *= smooth(u / .15) * roll((1 - u) / .093) * smooth(t / .102) * roll((1 - t) / .05) * fade
         height *= 1 - .28 * fold
-        depths[0] -= height
-        depths[1] += .53 * height
+        return t, height, .53 * height
+
+    @classmethod
+    def surface(cls, u, grid, fold):
+        t, dorsal, ventral = cls.relief(u, grid, fold)
+        spread = section(u, t, False)
+        folded = section(u, t, True)
+        front, rear, along, depths = ((1 - fold) * a + fold * b for a, b in zip(spread, folded))
+        xy = front + (rear - front) * along + bow(u, along[:, :, 0], fold)
+        depths[0] -= dorsal
+        depths[1] += ventral
         # Envelope the last digit on the underside and broaden the attachment
         # over the deltoid during the turn.
         depths[1] += .44 * fold ** 3 * np.exp(-((u - .51) / .152) ** 2 - ((t - .39) / .19) ** 2)
@@ -202,6 +208,119 @@ class Plumage:
         """Ease the wrist displacement away from the outside of the folded shield."""
         wrist = (1 - smooth((u - .64) / .36)) * roll(t / .14) * smooth((1 - t) / .45)
         return 1 - fold * (1 - wrist)
+
+
+# The samples crowd the lip at zero and the shaft near .63 of the exposed vane.
+# Each flight shares its last vertex with the first vertex of the next one.
+VANE_SAMPLES = np.array([0, .036, .079, .135, .213, .307, .393, .46, .5,
+                         .545, .581, .608, .634, .665, .705, .77, .85, .937])
+TIER_ENDS = (0, 12, 24, 37, 70)
+
+
+def covert_section(phase, row, gather):
+    """The tip, rolled edge and short shaft of each staggered covert."""
+    single = (phase + .5 * (row % 2)) % 1
+    pair = ((phase + row % 2) / 2) % 1
+    side = (1 - gather) * abs(2 * single - 1) + gather * abs(2 * pair - 1)
+    tip = np.sqrt(1 - .937 * side ** 2.3)
+    tip += .13 * np.sin(single * 2 * np.pi) * (1 - gather) + .093 * np.sin(pair * 2 * np.pi) * gather
+
+    open_edge = np.interp(single, [0, .025, .055, .12, .235, .5, .73, .84, .94, 1],
+                          [.19, .55, .76, .92, 1, .92, .83, .74, .55, .19])
+    closed_edge = np.interp(pair, [0, .045, .10, .44, .66, .88, .93, 1],
+                            [.24, .67, .90, .94, .85, .72, .55, .24])
+    rolloff = (1 - gather) * open_edge + gather * closed_edge + .115 * np.cos(1.3 * phase + row * 4)
+    shaft = (1 - gather) * np.exp(-((single - .53) / .054) ** 2)
+    shaft += gather * np.exp(-((pair - .506) / .037) ** 2)
+    return tip, rolloff, shaft
+
+
+def stepped_flights(phase, t, gather):
+    """A shallow plane drops at the overlap. The shaft has a narrow crest of its own."""
+    single = phase % 1
+    pair = (phase / 2) % 1
+    opened = np.interp(single, [0, .025, .055, .12, .36, .52, .567, .597, .620, .645, .673, .73, .84, .94, 1],
+                       [.137, .141, .131, .117, .082, .073, .077, .127, .134, .103, .059, .047, .032, .003, .137])
+    closed = np.interp(pair, [0, .025, .06, .15, .35, .48, .53, .555, .60, .62, .645, .68, .90, .95, .97, 1],
+                       [.072, .090, .083, .073, .062, .056, .051, .059, .090, .088, .048, .04, .025, .005, .007, .072])
+    height = ((1 - gather) * opened + gather * closed) * (.21 + .79 * smooth((1 - t) / .125))
+    for feather, start in [(2, .76), (4, .71), (6, .80), (9, .74), (11, .73)]:
+        flank = phase - feather
+        split = np.exp(-((t - start - .27 * (.29 - flank)) / .027) ** 2)
+        height -= .017 * split * smooth((.49 - flank) / .2) * smooth(flank / .08) * (1 - gather)
+    return height
+
+
+class LayeredPlumage(Plumage):
+    """Give each overlap a high side, a bevel and a recessed side in the same closed mesh."""
+    span_axis = np.r_[(np.arange(FLIGHTS)[:, None] + VANE_SAMPLES).ravel() / FLIGHTS, 1.]
+    shape = (len(span_axis), TIER_ENDS[-1] + 1)
+
+    @staticmethod
+    def relief(u, grid, fold):
+        span = u[:, :1]
+        phase = np.round(span * FLIGHTS, 8)
+        gather = smooth((fold - .47) / .47)
+        hand = np.clip((span - .48) / .40, 0, 1)
+        length = 1 - .31 * hand * (1 - fold) - fold * (.245 + .080 * np.sin(2.5 * np.pi * span))
+        t = np.empty_like(grid)
+        height = np.empty_like(grid)
+        previous = 0.
+        for row, (reach, depth) in enumerate([(.192, .081), (.341, .114), (.535, .161)]):
+            tip, rolloff, shaft = covert_section(phase, row, gather)
+            end = (reach - depth * (1 - .52 * fold) * (1 - tip)) * length
+            end += .021 * np.sin(phase * 2.36 + row * 1.7) + .023 * np.cos(phase * 1.12 + row)
+            end = np.maximum(end, previous + .067)
+
+            start, stop = TIER_ENDS[row:row + 2]
+            along = np.linspace(0, 1, stop - start + 1)
+            along[-3:] = [.905, .963, 1]
+            if row == 0:
+                along[:3] = [0, .024, .073]
+            else:
+                along[1:4] = [.037, .091, .155] + fold * np.array([.023, .019, .009])
+            t[:, start:stop + 1] = previous + (end - previous) * along
+            vane = .107 + .094 * rolloff + .020 * shaft * np.sin(along * np.pi)
+            vane += .053 * along - .039 * row - .031 * (1 - along)
+            vane[:, -1] -= .013
+            # The last column belongs to the feather on top. Keep that column
+            # when the next band starts, so the two sides share an actual step.
+            first = 0 if row == 0 else 1
+            height[:, start + first:stop + 1] = vane[:, first:]
+            previous = end
+
+        start = TIER_ENDS[-2]
+        along = np.linspace(0, 1, TIER_ENDS[-1] - start + 1)
+        along[1:3] = [.015, .033] + .40 * fold * np.array([.023, .019])
+        along[3:] = .053 + .947 * np.linspace(0, 1, len(along) - 3) ** 1.12
+        t[:, start:] = previous + (1 - previous) * along
+        height[:, start + 1:] = stepped_flights(phase, t[:, start + 1:], gather)
+        for start in TIER_ENDS[1:-1]:
+            height[:, start + 1:start + 3] -= [.010, .012]
+
+        # Scallop the trailing outline at the same seams as the vane faces.
+        boundary = (1 - gather) * abs(phase - np.rint(phase))
+        boundary += gather * abs(phase / 2 - np.rint(phase / 2))
+        notch = (.031 + .015 * np.sin(phase * 1.22)) * np.exp(-(boundary / .164) ** 2)
+        t -= notch * (1 - .55 * gather) * smooth((t - .81) / .19)
+        height *= smooth(u / .127) * roll((1 - u) / .09) * smooth(t / .117) * roll((1 - t) / .043)
+        height *= (1 - .42 * fold) * (1 - .25 * smooth((u - .61) / .28))
+        height *= 1 - (.92 - .54 * fold) * smooth((u - .76) / .195) * (1 - smooth((t - .33) / .22))
+        height *= 1 - .31 * fold * smooth((u - .83) / .15)
+        height *= 1 - .09 * fold * (1 - smooth((t - .40) / .18))
+        lower = np.zeros_like(height)
+        lower[:, 1:-1] = .11 * (height[:, :-2] + 2 * height[:, 1:-1] + height[:, 2:])
+        return t, height, lower
+
+    @classmethod
+    def surface(cls, u, grid, fold):
+        xy, depths, t = super().surface(u, grid, fold)
+        # Round the folded outer rim where the steep bevel meets the back.
+        rim = .38 * fold * smooth((u - .86) / .09) * smooth((t - .61) / .21)
+        pad = .01 * fold * smooth((u - .78) / .12) * smooth((t - .50) / .25)
+        depths[1] += pad - rim * (depths[1] - .03)
+        depths[0] -= pad + .30 * rim * (depths[0] + .35)
+        return xy, depths, t
 
 
 def thin_area(mesh, body):
@@ -241,20 +360,22 @@ def render(meshes, centre, radius, azimuth, elevation, size):
     return Image.fromarray(image[:, :, :3])
 
 
-def compare(out, check):
+def compare(out, check, edges=False):
     placed, body_at = figure()
     rig = placed.rig.rig
     placed.rig.rig = ShoulderPivotRig(rig.skeleton, rig.pieces)
-    wings = [ReliefWing(placed, round_elbow=True, plumage=profile) for profile in (None, Plumage)]
+    profiles = (Plumage, LayeredPlumage) if edges else (None, Plumage)
+    wings = [ReliefWing(placed, round_elbow=True, plumage=profile) for profile in profiles]
     sheet = Image.new("RGB", (1500, 1080), "#f4f1eb")
     draw = ImageDraw.Draw(sheet)
 
     def label(x, y, text, size):
         draw.text((x, y), text, fill="#26363c", font=ImageFont.load_default(size=size))
 
-    label(24, 16, "Feather groups through the fold", 34)
+    label(24, 16, "Feather edges through the fold" if edges else "Feather groups through the fold", 34)
     label(24, 65, "Both versions use the seated shoulder and rounded elbow on the same reference figure.", 20)
-    for column, name in enumerate(("Earlier relief", "Revised plumage")):
+    labels = ("Smooth relief", "Stepped overlaps") if edges else ("Earlier relief", "Revised plumage")
+    for column, name in enumerate(labels):
         x = 24 + column * 732
         label(x, 116, name, 25)
         plan = wings[column].rest.transform(WING_TO_WORLD)
@@ -288,5 +409,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out", type=Path)
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--edges", action="store_true")
     args = parser.parse_args()
-    compare(args.out, args.check)
+    compare(args.out, args.check, args.edges)

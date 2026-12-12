@@ -192,7 +192,8 @@ class ReliefWing:
             self.elbow_radius = np.linalg.norm(middle - middle.mean(axis=0), axis=1).mean()
         self.plumage = plumage
         rows, columns = (181, 89) if plumage is None else plumage.shape
-        u, t = np.meshgrid(np.linspace(0, 1, rows), .5 - .5 * np.cos(np.linspace(0, np.pi, columns)), indexing="ij")
+        span_axis = getattr(plumage, "span_axis", np.linspace(0, 1, rows))
+        u, t = np.meshgrid(span_axis, .5 - .5 * np.cos(np.linspace(0, np.pi, columns)), indexing="ij")
         self.u, self.t = u, t
         if plumage is None:
             self.spread = section(u, t, False)
@@ -288,7 +289,12 @@ class ReliefWing:
             (hand_rings, (.69, .84, .98), (.15, .14, .19), .085, None),
         ]:
             frac = np.linspace(0, 1, len(rings))
-            rows = np.rint(np.interp(frac, [0, .5, 1], along_span) * (bed.shape[0] - 1)).astype(int)
+            stations = np.interp(frac, [0, .5, 1], along_span)
+            if hasattr(self.plumage, "span_axis"):
+                # Sample under the actual vane positions on a nonuniform grid.
+                rows = np.argmin(abs(u_axis[None, :] - stations[:, None]), axis=1)
+            else:
+                rows = np.rint(stations * (bed.shape[0] - 1)).astype(int)
             target = np.interp(frac, [0, .5, 1], along_chord)
             # Interior chord samples give the sleeve a broad landing on the fan.
             targets = target[:, None] + [-width, 0, width]
