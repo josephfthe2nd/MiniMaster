@@ -267,7 +267,7 @@ def _original(base, v, limb):
 def test_the_girdle_is_found_on_every_body_where_its_landmarks_say(world, bodies, site):
     """Placement follows the body: the pivot stands 0.85 upper-arm lengths below the shoulder joint
     (a hip girdle ``LEG_RISE`` = 0.6 limb radii above the hip joint since round 4, on the buttock; 1.5 before),
-    0.3 R (arms) / 0.1 R (legs) outside the skin, on the lateral (posterolateral) flank, and R, the limb's own
+    outside the skin for the lower arms or on its contour for the legs, and R, the limb's own
     radius, is the section of THIS body."""
     base, _, _ = world
     s = G.SITES[site]
@@ -287,8 +287,6 @@ def test_the_girdle_is_found_on_every_body_where_its_landmarks_say(world, bodies
         assert out == pytest.approx(s.out, abs=1e-9), name
         # the skin point is on the body (a cage quad's plane within a cage edge) and is the trunk's
         # lateral extreme (arms) or its posterolateral flank (legs)
-        # (round 4: the hip girdle is 55 degrees behind the lateral midline, on the buttock: further round toward
-        # the back than round 2b's 30, so its skin point is 0.47 of the half width out on the neutral body)
         assert g.skin[0] > (0.5 if s.limb == "arm" else 0.4) * g.section[0] and abs(g.normal[1]) < 1e-9
         if s.limb == "leg":
             assert g.skin[2] < g.centroid[2] - 0.3 * g.section[1], name
@@ -393,6 +391,31 @@ def test_the_cut_ring_is_planar_across_the_bone_and_its_vertices_are_spread(worl
         ang = np.degrees(np.unwrap(np.arctan2((P - c) @ e2, (P - c) @ e1)))
         steps = np.abs(np.diff(np.concatenate([ang, ang[:1] + (360.0 if ang[-1] > ang[0] else -360.0)])))
         assert steps.min() > 2.0 and steps.max() < 40.0, (name, steps.min(), steps.max())
+
+
+@assets
+@pytest.mark.parametrize("body", ["neutral", "slim_f", "tall", "short", "child", "heavy_m"])
+def test_the_two_hip_anchors_stay_on_their_own_sides_of_the_sacrum(world, body):
+    _, _, placed, _ = _figure(world, "harvest:preset=extra_legs", R4_BODIES[body])
+    assert len(placed) == 2
+    for p in placed:
+        b = p.limb.girdle
+        assert np.all(b.plug.vertices[:, 0] * np.sign(b.joints[0][0]) > 0.0)
+
+
+@assets
+def test_the_slim_thigh_flows_through_the_cut_without_a_spike(world):
+    """Flattening the cut against the next row used to push the front of the flare out to 1.69 R."""
+    _, _, placed, _ = _figure(world, "harvest:preset=extra_legs", dict(gender=0.0, weight=0.0))
+    b = placed[0].limb.girdle
+    j, e, _ = b.joints
+    u = (e - j) / np.linalg.norm(e - j)
+    V = b.mesh.vertices[:b.info["n_limb_verts"]]
+    axial = (V - j) @ u
+    shaft = (axial > 0) & (axial < 0.6 * np.linalg.norm(e - j))
+    distance = np.linalg.norm(V[shaft] - j - axial[shaft, None] * u, axis=1)
+    assert distance.max() < 1.25 * b.girdle.R * b.girdle.scale
+    assert G.ring_dihedral(V, b.mesh.faces[:b.info["limb_faces"]], b.info["ring"]) < G.RING_DIHEDRAL_MAX
 
 
 @assets
@@ -656,8 +679,21 @@ def test_posed_at_the_limits_the_limb_stays_watertight_with_its_root_where_it_wa
             # (round 4: the dome is a sphere of its own radius, which is 1.07 R on the fan pair)
             r_dome = g.info["r_dome"] * g.girdle.scale
             near = (np.linalg.norm(V0 - pv, axis=1) < 1.1 * max(r_dome, R)) & (((V0 - pv) @ u) <= s_eq + 1e-9)
-            moved = np.linalg.norm(posed.vertices[:g.info["n_limb_verts"]] - lim.mesh.vertices[:g.info["n_limb_verts"]], axis=1)
-            assert moved[near].max() < 0.02 * R, (name, val)
+            n = g.info["n_limb_verts"]
+            if site in ("upper_arms", "extra_legs"):
+                # The attachment inside the trunk stays put. The cap and the first third of
+                # the shaft travel with the upper bone, including when the elbow or knee bends.
+                assert np.allclose(posed.vertices[n:], g.plug.vertices)
+                upper = g.joints[1] - pv
+                proximal = ((V0 - pv) @ upper) <= (upper @ upper) / 3
+                assert near.any() and proximal.sum() > near.sum()
+                # Some sockets require a minimum raise even when only swing was requested.
+                rotation = lim.geometry.shoulder_rotation(lim.geometry.clamp({name: val}))
+                expected = pv + (V0[proximal] - pv) @ rotation.T
+                assert np.allclose(posed.vertices[:n][proximal], expected), (site, name, val)
+            else:
+                moved = np.linalg.norm(posed.vertices[:n] - V0, axis=1)
+                assert moved[near].max() < 0.02 * R, (name, val)
     assert lim.control_range("raise_", {})[1] + lim.geometry.rest_abduction == pytest.approx(
         dict(G.SITES[site].limits)["abduct"], abs=1e-6)
 
@@ -878,13 +914,9 @@ def test_the_raise_limit_is_measured_on_the_body_so_a_heavy_muscular_pair_keeps_
 
 @assets
 @pytest.mark.parametrize("site", ALL_SITES)
-def test_the_junction_centreline_runs_inside_the_posed_limb_not_on_the_straight_line_of_its_joints(world, bodies, site):
-    """Round 2b (the S6 core's caveat: the fan pair's centreline was not on its mesh's axis near the root and the
-    cut turned two interior stations into a 0.01 wire; the join guard then left the thin bodies' girdle with its
-    tube only). The dome is pinned and the arm turns over 0.45 of the bone, so the straight line from the pivot
-    to the posed elbow leaves the flare as soon as the arm is raised; the centreline is now the centroid of the
-    posed mesh across the rest axis. Every station lies inside the posed limb, and the junction keeps the
-    girdle whole (no tube-only or mounds-only verdict) on every body."""
+def test_the_junction_centreline_runs_inside_the_posed_limb(world, bodies, site):
+    """Every station follows the posed skin and the junction keeps the whole girdle.
+    The rest axis would leave the raised fan arm near the root."""
     from minimaster.character import junction_checks as JC
     base, _, _ = world
     for name in ("neutral", "thin", "child", "old"):
@@ -900,7 +932,7 @@ def test_the_junction_centreline_runs_inside_the_posed_limb_not_on_the_straight_
         info = {}
         J.apply_junctions(base, v, [q.junction() for q in placed], info)
         assert not info["tube_only"] and not info["mounds_only"] and not info["dropped"], (name, info)
-    if site == "upper_arms":          # the first version's straight line leaves the raised fan arm
+    if site == "upper_arms":
         pv, el, _ = p.model.posed_joints()
         straight = np.array([pv + t * (el - pv) for t in (0.15, 0.3, 0.5)])
         assert not JC.points_in_mesh(straight, mesh.vertices, mesh.faces).all()

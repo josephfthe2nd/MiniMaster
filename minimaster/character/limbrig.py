@@ -11,11 +11,9 @@ and :func:`~minimaster.core.bodymesh.pose_body_mesh`.
   region, which differs from body to body (1,276 faces on a tall body, 2,004 on the neutral
   one) -- so every re-harvest (a body slider moved, a parameter changed) gets weights that
   fit it. They cost 0.25 ms.
-* **The cut end is pinned.** The vertices of the root cap, and a short run of the arm
-  behind it, are bound 100% to a bone that never moves; the arm blends into the moving
-  bones over a fraction of the upper-arm length. The weld that holds the limb to the torso
-  therefore does not move in any pose (a rigid copy rotated about the shoulder would swing
-  its cut face out of the torso).
+* **The attachment is pinned.** On the shared shoulder and the hip, the hidden mass
+  stays in the trunk and the rounded cap turns with the upper bone. On the rib cage
+  and on older cuts the cap itself stays put and the arm blends into the moving bones.
 * **The cut end is narrowed** (:func:`taper_root`): the harvested cut is as wide as the limb
   (a thigh's is wider than the torso it has to be buried in), so the first part of the limb
   draws in toward its axis, which is invisible inside the torso.
@@ -241,16 +239,20 @@ class LimbRig:
         self.mesh = mesh
         self.pin_fraction = float(pin_fraction)
         self.blend_fraction = float(blend_fraction)
-        self.girdle = girdle                       # a limbgirdle.Girdle (left frame) or None
+        self.girdle = girdle                       # a limbgirdle.SideBuild or None
         self.limb = limb
         self.mirrored = bool(mirrored)
         self.joints_rest = {"shoulder": np.asarray(shoulder, dtype=np.float64),
                             "elbow": np.asarray(elbow, dtype=np.float64),
                             "hand": np.asarray(hand, dtype=np.float64)}
         self.geometry = LimbGeometry.from_joints(shoulder, elbow, hand, limb, mirrored, limits)
-        self.root_vertices = np.unique(np.concatenate([
-            np.asarray(root_loop if root_loop is not None else [], dtype=np.int64),
-            np.asarray([] if root_pole is None else [root_pole], dtype=np.int64)]))
+        self.rotating_cap = girdle is not None and (girdle.girdle.fan or limb == "leg")
+        if self.rotating_cap:
+            self.root_vertices = np.arange(girdle.info["n_limb_verts"], len(mesh.vertices))
+        else:
+            self.root_vertices = np.unique(np.concatenate([
+                np.asarray(root_loop if root_loop is not None else [], dtype=np.int64),
+                np.asarray([] if root_pole is None else [root_pole], dtype=np.int64)]))
         self.armature = self._armature()
         self.bone_names, self.weights = self._weights()
 
@@ -266,12 +268,11 @@ class LimbRig:
         return arm
 
     def _weights(self):
-        """Distance-weighted skinning to the two moving bones, with the cut end pinned.
+        """Distance-weighted skinning to the two moving bones, with the attachment pinned.
 
-        The pinned weight is 1 up to the farthest rim vertex along the upper bone plus a
-        short run, then falls off smoothly over a fraction of the bone: a blend that long
-        keeps the first part of the limb (inside the torso once placed) in its rest pose
-        and lets the visible limb bend like one."""
+        A rotating cap has a separate fixed mass inside the torso. For fixed caps the
+        pinned weight stays at 1 up to the farthest rim vertex plus a short run, then
+        falls off smoothly along the upper bone."""
         j = self.joints_rest
         v = self.mesh.vertices
         moving = Armature()
@@ -282,6 +283,16 @@ class LimbRig:
         upper_len = float(np.linalg.norm(j["elbow"] - j["shoulder"]))
         axis = _unit(j["elbow"] - j["shoulder"])
         s = (v - j["shoulder"]) @ axis
+        if self.rotating_cap:
+            # A fixed cap puts a second bend just beyond a raised shoulder or hip.
+            # Keep the proximal third rigid with the upper bone. Fade in the distance
+            # weights toward midshaft so elbow or knee flex cannot pull on the cap.
+            distal = names.index("hand")
+            w[:, distal] *= _smoothstep((s / upper_len - 0.35) / 0.25)
+            w[:, names.index("elbow")] = 1.0 - w[:, distal]
+            full = np.column_stack((w, np.zeros(len(v))))
+            full[self.root_vertices] = (0.0, 0.0, 1.0)
+            return names + ["shoulder"], full
         if len(self.root_vertices):
             s_rim = float(s[self.root_vertices].max())
         else:

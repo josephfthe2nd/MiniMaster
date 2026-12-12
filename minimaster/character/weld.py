@@ -414,14 +414,15 @@ def _components(tab, has, mask) -> np.ndarray:
 
 def weld_skin(V, F, wall, centre, radius, profile: WeldProfile | None = None, *, axis=None,
               topo: Topology | None = None, locked=None, others=(), half: float | None = None,
-              diag: dict | None = None) -> np.ndarray:
+              diag: dict | None = None, shading_rings: list | None = None) -> np.ndarray:
     """A copy of the skin's vertices ``V`` (triangles ``F``) welded onto ``wall`` (a closed Mesh, wound outward)
     around ``centre``; ``radius`` is the root's radius.  Vertices outside the weld's region are returned
     untouched (bit for bit), and so are the ``locked`` ones (a bool mask: an earlier root's weld).  ``axis`` is the
     root's centreline (points from inside the body outward; default: the wall's long axis near the root): the
     skin's last ring climbs the wall along it.  ``others``: the walls of the figure's other roots (Meshes): skin
     inside one of them is that root's plug and is not moved out of it.  ``diag`` receives the sets, the reach, the
-    guard's rounds and the timings."""
+    guard's rounds and the timings. With ``shading_rings``, sample the accepted join while the wall patch
+    is still available. Geometry-only callers skip this step."""
     t0 = time.perf_counter()
     pr = profile or WeldProfile()
     V = np.asarray(V, dtype=np.float64)
@@ -616,12 +617,16 @@ def weld_skin(V, F, wall, centre, radius, profile: WeldProfile | None = None, *,
     kept = float(np.mean(on_ring[ring0] & (kvmap[ring0] >= KEPT_REACH * best["edge"]))) if ring0 is not None and len(ring0) \
         else 0.0
     # a root welded round less than KEPT_MIN of its ring is left as the junction made it: close up, a weld that
-    # stops part of the way round reads no better than the bare crease and adds a ragged fringe where it stops (the
-    # fan arms on the slim body at 0.23 of the ring, the extra legs on the heavy one at 0.3-0.4)
+    # stops part of the way round reads no better than the bare crease and adds a ragged fringe where it stops
     refused = applied and kept < pr.kept_min
     applied = applied and not refused
     if applied:
         out = best["trial"]
+        if shading_rings is not None:
+            ids = best["ids"]
+            ring = np.concatenate((ids["top"], ids["cap1"]))
+            normals, cavity, _ = wp.sample(out[ring])
+            shading_rings.append((ring, ids["sleeve"], normals, cavity))
     info.update(applied=applied, guard=rounds, kept=kept if (applied or refused) else 0.0, refused=refused,
                 crossings=best["crossings"],
                 folded=int(len(best["folded"])),
@@ -1214,7 +1219,7 @@ def weld_targets(placed, controls=None, enabled: bool = True) -> list:
     return out
 
 
-def weld_vertices(V, F, targets, *, diags: list | None = None) -> np.ndarray:
+def weld_vertices(V, F, targets, *, diags: list | None = None, shading_rings: list | None = None) -> np.ndarray:
     """``V`` (MakeHuman frame) welded onto every target in turn; a later root leaves an earlier one's weld
     alone.  A root whose weld would make the skin cross itself is left as it was, with a warning."""
     V = np.asarray(V, dtype=np.float64)
@@ -1233,7 +1238,7 @@ def weld_vertices(V, F, targets, *, diags: list | None = None) -> np.ndarray:
             if stem is not None and stems.count(stem) == 2 and abs(float(t.centre[0])) > 0.25 * float(t.radius):
                 half = float(np.sign(t.centre[0]))
             new = weld_skin(out, F, t.wall, t.centre, t.radius, t.profile, axis=t.axis, topo=topo, locked=locked,
-                            others=others, half=half, diag=d)
+                            others=others, half=half, diag=d, shading_rings=shading_rings)
         except (ValueError, IndexError, FloatingPointError, np.linalg.LinAlgError) as exc:
             new, d = out, {"applied": False, "error": str(exc)}
         d["name"] = t.name
@@ -1262,28 +1267,55 @@ def weld_vertices(V, F, targets, *, diags: list | None = None) -> np.ndarray:
     return out
 
 
+def _weld_shading(vertices, faces, rings):
+    """Match the wall across the last visible strip, where the skin turns underneath it.
+
+    The hidden cap pulls the area-weighted normals away from the wall and leaves a dark
+    outline. Hold the two rings straddling the join to the wall's shading and blend only
+    across the sleeve. The outer rim keeps the torso's shading.
+    """
+    from . import shading
+    normals = shading.vertex_normals(vertices, faces)
+    cavity = shading.cavity_term(vertices, faces, normals)
+    topo = Topology.of(faces, len(vertices))
+    for ring, sleeve, wall_n, wall_cavity in rings:
+        normals[ring] = wall_n
+        cavity[ring] = wall_cavity
+        table = topo.table(sleeve)
+        neighbours = np.where(table < 0, sleeve[:, None], table)
+        for _ in range(3):
+            normals[sleeve] = CO._unit(0.38 * normals[sleeve] + 0.62 * normals[neighbours].mean(axis=1))
+            cavity[sleeve] = 0.38 * cavity[sleeve] + 0.62 * cavity[neighbours].mean(axis=1)
+    return normals, cavity
+
+
 def weld_mesh(mesh: Mesh, targets, *, z_up: bool = True, diags: list | None = None) -> Mesh:
-    """The body ``mesh`` (Z up when ``z_up``, the frame the pipelines hold it in) welded onto ``targets``: a NEW
-    mesh with the same triangles whose moved rows are the only ones that differ (the input is not touched; with
-    no target it is returned as it is)."""
+    """Weld the body onto the targets and carry the wall's shading across each join.
+
+    The returned mesh keeps the body's triangles and coordinate frame (Z up in the pipelines).
+    With no accepted weld the input mesh itself is returned.
+    """
     if not targets:
         return mesh
     if z_up:
         V, F = CO.skin_from_shell(mesh)
     else:
         V, F = mesh.vertices, mesh.faces
-    W = weld_vertices(V, F, targets, diags=diags)
+    rings = []
+    W = weld_vertices(V, F, targets, diags=diags, shading_rings=rings)
     moved = np.nonzero(np.any(W != V, axis=1))[0]
     if not len(moved):
         return mesh
     verts = np.array(mesh.vertices, dtype=np.float64, copy=True)
+    normals, cavity = _weld_shading(W, F, rings)
     if z_up:
         from .portrait import MH_TO_Z_UP
         R, t = MH_TO_Z_UP[:3, :3], MH_TO_Z_UP[:3, 3]
         verts[moved] = W[moved] @ R.T + t
+        normals = normals @ R.T
     else:
         verts[moved] = W[moved]
-    return Mesh(verts, mesh.faces)
+    return CO.CollarMesh(verts, mesh.faces, normals, cavity)
 
 
 def weld_body(base, shaped_verts, placed, mesh_or_VF=None, controls=None, levels: int = 1, *,

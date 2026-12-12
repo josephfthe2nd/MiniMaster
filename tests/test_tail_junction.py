@@ -600,8 +600,12 @@ def test_a_tail_beside_extra_legs_keeps_its_crest_at_the_root_and_no_pit(world, 
 
 @assets
 def test_summed_with_the_legs_the_tails_rise_sinks_into_a_pit(world, monkeypatch):
-    """Fail-first: the tail's spec summed with its neighbours (the round-5 behaviour) leaves the pit on the neutral, child
-    and tall bodies (the rise at the root 0.2 R_j or more below its largest value up the back)."""
+    """Reproduce the original crowded hip placement and the additive stack that left the pit.
+    The test above checks the current placement on the same bodies."""
+    from dataclasses import replace
+    from minimaster.character import limbgirdle as G
+    monkeypatch.setitem(G.SITES, "extra_legs", replace(G.SITES["extra_legs"], phi=-55.0, out=0.1))
+    monkeypatch.setattr(G, "_BUILD_CACHE", None)  # the build cache keys sites by name
     monkeypatch.setattr(T, "STACK", "sum")
     for name in ("neutral", "child", "tall"):
         r, _q = _midline_rise_beside_legs(world, name)

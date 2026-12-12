@@ -6,6 +6,29 @@ Code: `minimaster/character/weld.py`; per kind `Kind.weld_profile` / `weld_root`
 Design context: [junctions.md](junctions.md) (the cage junction, which still gives the skin its mass) and
 [collar.md](collar.md) (the round-4 overlay collar this replaces as the default).
 
+## How the skin meets a moving root
+
+The [shoulder and hip caps](anatomy_limb.md#how-the-caps-move-now) now turn with their
+bones. At subdivision level one, both raised arms on the slim body keep 96% of the ring
+the weld started with, up from 59%. Both rear legs on the heavy body keep 82%, up from
+47%. The guard still requires 75% for these limbs and still rejects a fold.
+
+The same poses below show what happens when several roots need the same skin. On the
+standard build the tail and both hips now weld. On the heavy build the hips weld and
+the tail keeps its original crease. Narrowing the underside of the tail's blend made the
+hips look capped again. The lab reports the skipped tail weld.
+
+![A tail between the extra legs on the standard and heavy builds.](images/appendage_tail_and_legs.png)
+
+A thin line could also show where a good join turned under the appendage. The hidden
+triangles pulled the surface normals away from the visible wall. For each accepted weld,
+`weld_mesh` takes the wall's normals and cavity shading at the two rings that straddle
+the join. It blends them across the intervening skin up to the fixed outer rim. This
+changes the smooth render only. The STL uses the same triangles and positions as
+`weld_vertices`. A refused weld receives no shading transfer.
+
+![The lower arm, tail and membrane wing in the same light before and after the shading change.](images/appendage_seams.png)
+
 ## Why
 
 The user: the appendages "seem placed onto the model", "slapped over skin"; the skin does not "mold or conform to

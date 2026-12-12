@@ -250,12 +250,12 @@ SITES = {
     "upper_arms": Site("arm", fan=(-0.55, 0.5, -1.05), scale=0.85, pose=(68.0, -30.0, -10.0),
                        limits=(("abduct", 160.0), ("adduct", -60.0), ("swing", (-60.0, 45.0))),
                        out=0.0, dome=1.07, clear_end="adduct"),
-    # round 4: on the BUTTOCK, 55 degrees behind the lateral midline (limb_023: a polymelic goat's extra hind legs
-    # hang from the rump; limb_064 / 065: the gluteal mass is the hip's deltoid), the thigh leaving the gluteal
-    # mass down and back; round 2b's girdle was 30 degrees behind lateral, 1.5 R above the hip joint (waist height)
-    "extra_legs": Site("leg", rise=LEG_RISE, phi=-55.0, scale=0.7, pose=(38.0, -15.0, 30.0),
+    # The thigh leaves the gluteal mass down and back (limb_023, limb_064 / 065).
+    # Seat the pivot on the contour toward the outer hip so the two turning caps
+    # leave enough skin between them even on a broad pelvis.
+    "extra_legs": Site("leg", rise=LEG_RISE, phi=-50.0, scale=0.7, pose=(38.0, -15.0, 30.0),
                        limits=(("abduct", 75.0), ("adduct", -38.0), ("swing", (-20.0, 50.0))),
-                       out=0.1, dome=0.97, lean=1.0),     # (round 4: 0.7 left the dome's pole outside the buttock)
+                       out=0.0, dome=0.97, lean=1.0),
 }
 
 CHAINS = {"arm": ("l-shoulder", "l-elbow", "l-hand"), "leg": ("l-upper-leg", "l-knee", "l-ankle")}
@@ -497,14 +497,18 @@ def cut_limb(base, body_v, body_q, joints, Lu: float, R: float, t0: float = CUT_
     if len(loops) > 1 and sorted(mean_along)[1] - sorted(mean_along)[0] < 0.3 * Lu:
         raise ValueError(f"the cut at {t0:.2f} Lu is not one clean ring")
     # the boundary of a set of quads is ragged along the bone (up to a quad): slide each ring vertex
-    # along the bone onto the plane of the ring's mean. The cage is smooth there (the surface moves by
-    # the taper's slope times the slide, about 1% of the radius) and the ring is planar, evenly spread
-    # (the cage's own vertices) and free of the near-duplicate points a plane cut makes
+    # along the bone to a common plane. Keep a short run before the next row. On a
+    # slanted thigh the mean can land almost on that row or even beyond it, turning
+    # the meridians sideways and projecting a spike into the flare.
     al = (verts[ring] - j) @ axis
     verts = verts.copy()
     tris = quad_triangles(local)
     flat = verts.copy()
-    flat[ring] = verts[ring] + np.outer(al.mean() - al, axis)
+    band = local[np.isin(local, ring).any(axis=1)]
+    next_row = np.setdiff1d(band, ring)
+    first = ((verts[next_row] - j) @ axis).min()
+    plane = min(al.mean(), first - 0.12 * R)
+    flat[ring] = verts[ring] + np.outer(plane - al, axis)
     # spread the ring's vertices as far as no face of the cut turns over or collapses
     old = _face_vectors(verts, tris)
     for amount in (SPREAD, 0.4, 0.25, 0.1, 0.0):
@@ -834,6 +838,11 @@ def plug_mesh(girdle: Girdle) -> Mesh:
     dmin = float(np.min(np.linalg.norm(xz - c[[0, 2]], axis=1)))
     a, b, t = PLUG_AXES
     k = min(1.0, 0.8 * dmin / (max(a, t) * Rs))
+    # Keep separate hip sockets on their own sides of the sacrum. Otherwise the
+    # hidden ellipsoids can intersect even when the thighs are well apart.
+    # A socket deliberately centred on the spine still needs its full anchor.
+    if girdle.limb == "leg" and abs(girdle.skin[0]) >= Rs:
+        k = min(k, 0.98 * abs(c[0]) / (max(a, t) * Rs))
     return ellipsoid(c, np.array([n, up, ant]), (a * Rs * k, b * Rs, t * Rs * k))
 
 
@@ -906,7 +915,7 @@ def build_side(base, verts, site: Site, side: str = "l", scale: float | None = N
     return SideBuild(mesh, joints, g, info, side, site, plug)
 
 
-GIRDLE_PIN, GIRDLE_BLEND = 0.0, 0.45      # the rig of a girdle limb: the root (dome, flare) is pinned, the arm turns over 0.45 Lu
+GIRDLE_PIN, GIRDLE_BLEND = 0.0, 0.45      # the arm on the ribs turns over 0.45 Lu beyond its fixed dome
 
 
 def _mirror_build(b: SideBuild) -> SideBuild:
@@ -1058,7 +1067,7 @@ def clear_limits(b: SideBuild, body_v, site: Site, rig_cls) -> dict:
     R = b.girdle.R * b.girdle.scale
     floor = CLEARANCE * R
     rig = rig_cls(b.mesh, pivot, el, ha, limb=site.limb, mirrored=b.side == "r", root_loop=b.info["equator"],
-                  root_pole=b.info["pole"], limits=limits, pin_fraction=GIRDLE_PIN, blend_fraction=GIRDLE_BLEND)
+                  root_pole=b.info["pole"], limits=limits, pin_fraction=GIRDLE_PIN, blend_fraction=GIRDLE_BLEND, girdle=b)
     geo = rig.geometry
     lo, hi = geo.control_range("raise_")
     key = site.clear_end
@@ -1375,11 +1384,8 @@ class LimbModel:
     def centreline(self, ts, controls=None, posed=None) -> list:
         """Points (LEFT frame) on the posed limb's own centre line at the fractions ``ts`` of its upper bone:
         the centroid of the posed mesh's vertices that lie in a slab across the REST axis at that station.
-        The mesh is built around the axis through the pivot along the donor's bone (the dome is centred on
-        it), the rig pins the dome and turns the arm over 0.45 of the bone, so a straight line from the
-        pivot to the posed elbow (the first version's centreline) leaves the pinned flare as soon as the arm
-        is raised: the fan pair's (raised 68 degrees) left its mesh near the root and the junction core cut
-        two interior stations down to a 0.01 wire."""
+        Taking the stations from the posed mesh follows both a cap that turns with its bone
+        and the curve of a lower arm as it leaves the fixed cap on the ribs."""
         rig = self.rig
         n_l = int(self.build.info["n_limb_verts"])
         rest = np.asarray(rig.mesh.vertices[:n_l], dtype=np.float64)
@@ -1438,8 +1444,8 @@ class LimbModel:
     def collar_axis(self, controls=None):
         """``(points, radii)`` (WORLD frame of the side) of the tube the root collar grows around: the
         dome seen as a boss on the trunk, along the outward normal of the skin under the pivot, from inside
-        the trunk to beyond the dome. The dome is pinned (the rig turns the arm below it), so the axis is
-        the same in every pose; the wall it meets is the posed mesh."""
+        the trunk to beyond the dome. The pivot stays put even when the cap turns, so the axis is
+        the same in every pose. The wall it meets is the posed mesh."""
         g = self.girdle
         info = self.build.info
         piv = self._left(self.build.joints[0])

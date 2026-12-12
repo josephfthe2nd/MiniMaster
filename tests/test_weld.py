@@ -128,6 +128,29 @@ def test_a_tube_on_a_sphere_is_welded_tangentially_into_one_closed_skin(sphere):
     assert b_sl.min() > -2e-3                                                # the sleeve is outside it
 
 
+@pytest.mark.parametrize("z_up", [False, True])
+def test_the_visible_weld_meets_the_shading_of_the_wall_in_either_frame(sphere, z_up):
+    from minimaster.character import shading
+    V, F = sphere
+    centre = np.array([0.0, 0.0, 6.0])
+    wall = _tube()
+    target = W.WeldTarget("a", wall, centre, 0.6, W.WeldProfile(), np.array([[0, 0, 5.0], [0, 0, 9.0]]))
+    expected = W.weld_vertices(V, F, [target])
+    rotation = po.MH_TO_Z_UP[:3, :3] if z_up else np.eye(3)
+    rows = []
+    mesh = W.weld_mesh(Mesh(V @ rotation.T, F), [target], z_up=z_up, diags=rows)
+    assert rows[0]["applied"] and np.allclose(mesh.vertices, expected @ rotation.T)
+    ids = rows[0]["ids"]
+    ring = np.r_[ids["top"], ids["cap1"]]
+    normals, cavity, _ = W.Surface(wall.vertices, wall.faces, centre, 4.0).sample(expected[ring])
+    assert np.allclose(mesh.shading_normals[ring], normals @ rotation.T)
+    assert np.allclose(mesh.shading_cavity[ring], cavity)
+    outside = np.setdiff1d(np.arange(len(V)), ids["region"])
+    original = shading.vertex_normals(mesh.vertices, mesh.faces)
+    assert np.allclose(mesh.shading_normals[outside], original[outside])
+    assert np.allclose(mesh.shading_cavity[outside], shading.cavity_term(mesh.vertices, mesh.faces, original)[outside])
+
+
 def test_nothing_outside_the_weld_moves_and_no_target_is_the_mesh_itself(sphere):
     V, F = sphere
     d: dict = {}
@@ -638,9 +661,7 @@ def test_a_patch_that_would_fold_is_left_out_and_the_rest_of_the_root_stays_weld
 
 
 def test_a_root_that_could_only_be_welded_part_of_the_way_round_is_left_bare_with_a_warning(sphere, monkeypatch):
-    """Under ``KEPT_MIN`` of the ring the weld steps aside: close up, a weld that stops part of the way round reads
-    no better than the bare crease and leaves a ragged fringe where it stops (the fan arms on the slim body kept half
-    of their ring, the extra legs on the heavy one 0.5-0.7)."""
+    """A partial weld leaves a ragged fringe, so the original crease stays visible below ``KEPT_MIN``."""
     V, F = sphere
     real = _fold_near(monkeypatch, V, np.array([0.8, 0.0, 5.95]), 1.0)             # half the root "folds"
     t = W.WeldTarget("a", _tube(), np.array([0.0, 0.0, 6.0]), 0.6, W.WeldProfile(), np.array([[0, 0, 5.0], [0, 0, 9.0]]))
@@ -654,20 +675,35 @@ def test_a_root_that_could_only_be_welded_part_of_the_way_round_is_left_bare_wit
 
 
 @assets
-def test_the_fan_arms_on_the_slim_body_are_left_bare_and_the_lab_says_so(world):
-    """A real root the weld cannot take most of the way round (kept 0.5): bare, with the warning, and the lab's
-    final render carries the note.  (When the fan pair's girdle is rebuilt this case should start to weld: move it to
-    the welded lists then.)"""
-    c, placed, V0, F, targets, V1, diags = _figure(world, "harvest:preset=upper_arms", "slim_f")
-    for t, d in zip(targets, diags):
-        assert not d["applied"] and d["refused"] and d["kept"] < W.KEPT_MIN, d
-    assert np.array_equal(V1, V0)
+@pytest.mark.parametrize("preset,body", [("upper_arms", "slim_f"), ("extra_legs", "heavy")])
+def test_the_skin_reaches_both_moving_caps_on_difficult_bodies(world, preset, body):
+    """Both pairs used to fold enough of the skin at the socket to lose the weld on both sides."""
+    fig = _figure(world, f"harvest:preset={preset}", body)
+    reports = _reports(fig)
+    assert len(reports) == 2
+    for target, d, before, after in reports:
+        assert d["applied"] and d["kept"] >= W.KEPT_MIN, (target.name, d["kept"])
+        assert after["open_p50"] < 22 and after["open_p50"] < before["open_p50"]
+        assert after["crossings"] <= after["crossings_before"] and after["plug_outside"] == 0
+
+
+@assets
+def test_the_lab_welds_the_fan_arms_on_the_slim_body_and_reports_a_refusal(world, monkeypatch):
     from minimaster.character import lab as L
     doc = L.LabDocument(L.Resources.shared())
     doc.character.macro.update(BODIES6["slim_f"])
     doc.add_appendage("harvest", preset="upper_arms")
     final = doc.engine.final_scene(doc.character, levels=1)
-    assert any("could not be welded onto the root" in n for n in final.notes), final.notes
+    assert not any("could not be welded onto the root" in n for n in final.notes), final.notes
+
+    # Still exercise the lab's warning without depending on a particular body failing.
+    def refuse(V, F, wall, centre, radius, profile, *, diag, **kwargs):
+        diag.update(applied=False, refused=True, kept=0.4)
+        return V
+
+    monkeypatch.setattr(W, "weld_skin", refuse)
+    final = doc.engine.final_scene(doc.character, levels=2)
+    assert sum("could not be welded onto the root" in n for n in final.notes) == 2
 
 
 @assets

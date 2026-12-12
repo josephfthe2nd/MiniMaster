@@ -7,6 +7,36 @@ Design context: [appendages_system_design.md](appendages_system_design.md), the 
 `minimaster/character/limbgirdle.py`, the tests `tests/test_limb_girdle.py`, the picture tool
 `tools/limb_view.py`.
 
+## How the caps move now
+
+The raised pair shares the primary shoulder. The shape follows the broad shoulder in
+`limb_031` and the slope of the trapezius in `limb_071`. The rear thighs leave the gluteal
+mass below the iliac crest, following the landmarks in `limb_064` and `limb_065`. These are
+design choices for extra limbs. The [reference catalogue](appendage_references.md) records
+the sources.
+
+On both pairs the hidden attachment stays in the trunk. The rounded end of the limb and
+the first third of its shaft turn with the upper bone. Holding that surface still used to
+put a second bend just beyond the joint. The clearance check uses the same motion as the
+pose controls. The lower arms still leave a fixed shoulder on the ribs.
+
+The rear hip pivots sit on the pelvic contour 50 degrees behind the lateral midline.
+The deep anchors fit on their respective sides of the sacrum. The position and skinning
+apply when a saved girdle preset is rebuilt. The stored controls and the older cuts
+without girdles are unchanged.
+
+On a slim thigh the cut crossed the donor mesh at an angle. Flattening the cut nearly
+onto the next row gave the new surface a sideways tangent and a spike. The plane now
+leaves at least 0.12 limb radii before that row. The third pair of pictures shows the
+effect on the silhouette.
+
+![The same poses before and after the change to the shoulder, hip and thigh.](images/appendage_joints.png)
+
+See [the weld comparison](weld.md#how-the-skin-meets-a-moving-root) for the tail between
+the thighs and the separate change to the shading at a join.
+
+## Earlier limb shapes
+
 ![before (left pair of columns) and after (right pair): lower arms, upper arms, extra legs](images/limb_before_after.png)
 
 ## Round 4 (what changed after the round-3 review: verdict REJECT)
