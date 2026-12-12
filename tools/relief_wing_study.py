@@ -181,7 +181,7 @@ def section_hulls(contours, pad=None):
 class ReliefWing:
     """One surface whose span stations gather into the folded pose on the reference shoulder."""
 
-    def __init__(self, placed, round_elbow=False):
+    def __init__(self, placed, round_elbow=False, plumage=None):
         self.arm_sides = placed.model.profile.sides
         self.rig = placed.rig.rig
         self.elbow_radius = None
@@ -190,9 +190,13 @@ class ReliefWing:
             rings = self.rig.rest_mesh.vertices[start:end - 2].reshape(-1, self.arm_sides, 3)
             middle = rings[len(rings) // 2]
             self.elbow_radius = np.linalg.norm(middle - middle.mean(axis=0), axis=1).mean()
-        u, t = np.meshgrid(np.linspace(0, 1, 181), .5 - .5 * np.cos(np.linspace(0, np.pi, 89)), indexing="ij")
-        self.spread = section(u, t, False)
-        self.folded = section(u, t, True)
+        self.plumage = plumage
+        rows, columns = (181, 89) if plumage is None else plumage.shape
+        u, t = np.meshgrid(np.linspace(0, 1, rows), .5 - .5 * np.cos(np.linspace(0, np.pi, columns)), indexing="ij")
+        self.u, self.t = u, t
+        if plumage is None:
+            self.spread = section(u, t, False)
+            self.folded = section(u, t, True)
         self.grid_shape = u.shape
         self.faces = shell_faces(u.shape)
         # Translate the authored back view into this wing's local shoulder frame.
@@ -210,8 +214,12 @@ class ReliefWing:
         if not 0 <= fold <= 1:
             raise ValueError("fold must lie between zero and one")
         f = smooth(fold)
-        front, rear, along, depths = ((1 - f) * a + f * b for a, b in zip(self.spread, self.folded))
-        xy = front + (rear - front) * along
+        if self.plumage is None:
+            front, rear, along, depths = ((1 - f) * a + f * b for a, b in zip(self.spread, self.folded))
+            xy = front + (rear - front) * along
+            chord = self.t
+        else:
+            xy, depths, chord = self.plumage.surface(self.u, self.t, f)
         v = np.empty((*depths.shape, 3))
         v[:, :, :, 0], v[:, :, :, 2], v[:, :, :, 1] = xy[:, :, 0], xy[:, :, 1], depths
         # The polar factor turns the entire fan as its plane goes from spread to
@@ -238,14 +246,15 @@ class ReliefWing:
         hand_rings = native.vertices[hand[0]:hand[1] - 2].reshape(-1, ARM_SIDES, 3)
         # As the ulna doubles back, the wrist forms the crown of the folded wing.
         # Carry the feather bases over it before joining the underlying sleeve.
-        u_axis = np.linspace(0, 1, bed.shape[0])
-        t_axis = .5 - .5 * np.cos(np.linspace(0, np.pi, bed.shape[1]))
+        u_axis = self.u[:, 0]
         stations = [.11, .35, .69, .97]
         arm_path = np.array([arm_rings[0].mean(axis=0), arm_rings[len(arm_rings) // 2].mean(axis=0),
                              hand_rings[0].mean(axis=0), hand_rings[-1].mean(axis=0)])
         arm_chord = [.14, .17 + .45 * f, .13, .14]
-        samples = [bed[np.argmin(abs(u_axis - u)), np.argmin(abs(t_axis - t))]
-                   for u, t in zip(stations, arm_chord)]
+        samples = []
+        for u, t in zip(stations, arm_chord):
+            row = np.argmin(abs(u_axis - u))
+            samples.append(bed[row, np.argmin(abs(chord[row] - t))])
         # In the wing plane a turn and a uniform scale keep neighbouring vanes
         # in order. Depth can follow each bone independently: the elbow tucks
         # behind the coverts while the wrist lifts their rounded crown.
@@ -265,8 +274,10 @@ class ReliefWing:
         vertices += ((vertices - origin) @ flat) @ warp @ flat.T
         shift = ((arm_path - samples) @ normal) * [.10, .38, .88, .74]
         offsets = np.interp(u_axis, [0, *stations, 1], [0, *shift, shift[-1]])
-        carry = (.16 + .84 * (1 - smooth((t_axis - .12) / .76))) * follow
-        depth_shift = offsets[:, None] * carry[None, :]
+        carry = (.16 + .84 * (1 - smooth((chord - .12) / .76))) * follow
+        depth_shift = offsets[:, None] * carry
+        if self.plumage is not None:
+            depth_shift *= self.plumage.rim(u_axis[:, None], chord, f)
         planes[0] += np.minimum(depth_shift, .22 * depth_shift)[:, :, None] * normal
         planes[1] += np.maximum(depth_shift, 1.20 * depth_shift)[:, :, None] * normal
         bed = planes.mean(axis=0)
@@ -278,10 +289,16 @@ class ReliefWing:
         ]:
             frac = np.linspace(0, 1, len(rings))
             rows = np.rint(np.interp(frac, [0, .5, 1], along_span) * (bed.shape[0] - 1)).astype(int)
-            chord = np.interp(frac, [0, .5, 1], along_chord)
+            target = np.interp(frac, [0, .5, 1], along_chord)
             # Interior chord samples give the sleeve a broad landing on the fan.
-            cols = np.arccos(1 - 2 * np.clip(chord[:, None] + [-width, 0, width], 0, 1))
-            cols = np.rint(cols / np.pi * (bed.shape[1] - 1)).astype(int)
+            targets = target[:, None] + [-width, 0, width]
+            if self.plumage is None:
+                cols = np.arccos(1 - 2 * np.clip(targets, 0, 1))
+                cols = np.rint(cols / np.pi * (bed.shape[1] - 1)).astype(int)
+            else:
+                # The revised grid follows the covert tips, so its samples
+                # along the chord differ from one span station to the next.
+                cols = np.argmin(abs(chord[rows, None, :] - targets[:, :, None]), axis=2)
             contours = np.concatenate((rings, bed[rows[:, None], cols]), axis=1)
             solids.extend(section_hulls(contours, joint_pad))
         solids.append(md.Manifold.hull_points(np.vstack((arm_rings[0], native.vertices[arm[1] - 2]))))

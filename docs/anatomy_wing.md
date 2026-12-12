@@ -840,3 +840,39 @@ These are mesh checks on the reference figure. The rounded elbow is an option in
 ```
 python tools/wing_elbow_study.py out/elbow.png --sweep
 ```
+
+## 12. How the flight feathers and coverts gather
+
+The earlier relief had four broad tips in the spread view. At half fold the two sets of covert
+outlines blurred together. Seen from behind, the folded elbow showed through the plumage and several
+long, equally spaced points broke the lower edge. Compare the golden eagle's outer fan
+(`plume/W02`, `plume/W03`), the scapulars across the anhinga's back (`plume/W06`) and the rounded
+lower edge of the marble angel (`plume/S01`) in [the reference list](appendage_references.md).
+
+![Earlier and revised relief wings from above, half folded and folded on the same reference figure.](images/wing_plumage_study.png)
+
+The revised study uses fifteen flight feathers. Six tips stand clear of their neighbours on the
+open hand. The shaft, vane and outline bow together. Three rows of mesh edges follow the tips of
+the coverts as they gather, so their shadows follow the same curves throughout the fold. The inner
+feathers wrap over the elbow and tuck into the shoulder. Both versions use the seated shoulder
+and the rounded elbow on one left wing.
+
+| Pose on the 32 mm reference figure | Earlier area below 0.2 mm | Revised area below 0.2 mm | Revised area below 0.3 mm | Revised triangles |
+| --- | ---: | ---: | ---: | ---: |
+| Spread | 0.80% | 0.64% | 0.92% | 78,356 |
+| Half folded | 0.79% | 0.09% | 0.25% | 78,766 |
+| Folded | 4.26% | 0.69% | 1.12% | 75,114 |
+
+The comparison tool joins the wing to the posed body, casts an inward ray from the centre of
+every exposed wing triangle and weights each reading by the triangle's area. This denser check
+finds thin spots that the standard print report can miss. The standard report passed in all three
+poses. All 4,568 bone and muscle vertices were enclosed in each pose. Blender found no crossings
+between nonadjacent triangles of the wing in 17 evenly spaced poses from spread to folded.
+
+The study still has a visible crease at the inner shoulder. At five-eighths fold the weld guard
+kept the moulded skin as described in section 11. The figure and wing still shared a single
+connected region there. The measurements are from the meshes. A physical print remains untested.
+
+```
+python tools/wing_plumage_study.py out/plumage.png --check
+```
