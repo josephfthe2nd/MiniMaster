@@ -13,6 +13,7 @@ from tempfile import TemporaryDirectory
 import manifold3d as md
 import numpy as np
 from scipy.ndimage import gaussian_filter, map_coordinates
+from scipy.interpolate import LinearNDInterpolator
 from scipy.spatial import ConvexHull
 
 from centaur_study import compact, mesh_of, mhbase, po, smooth, solid, unit
@@ -95,56 +96,72 @@ def upper_folds(a, height, belted):
     return tension
 
 
+def weave(angle, height, count):
+    """Alternate the high thread at each crossing. Both yarns follow the
+    panel so the weave turns around a sleeve and down into the pleats.
+    """
+    u = count*angle + 10*height + .48*np.sin(4*height+7*angle) + .27*np.sin(23*angle)
+    v = (2*np.pi/.108)*height - 9*angle + .77*np.sin(8*angle+height) + .36*np.sin(16*height)
+    crossing = np.sin(u+.52*np.sin(17*angle))*np.sin(v)
+    # Small changes in the yarn spacing break up the long parallel highlights.
+    slub = np.sin(33*angle+25*height)*np.cos(41*angle-17*height)
+    return .0083*(.36*np.cos(u)+.20*np.cos(v)+.67*crossing+.21*slub)
+
+
+def stitches(phase):
+    """A length of thread with a short gap where it dives under the seam."""
+    return smooth((.44-abs((phase+.5) % 1-.5))/.17)
+
+
 def trim(distance, angle, repeats, width, relief=1.):
-    """A bound edge with two piping cords and a continuous woven zigzag."""
+    """A band with a turned edge, woven centre and a recessed joining line."""
     t = distance/width
     stripe = np.abs((angle*repeats/(2*np.pi)+.5) % 1-.5)*2
-    tape = .039*smooth(t/.145)*smooth((1-t)/.15)
-    piping = .045*bell((t-.135)/.102)+.041*bell((t-.864)/.10)
-    cord = .049*bell((t-.303-.394*stripe)/.119)
-    return (tape+piping+cord-.012*bell((t-1.026)/.088))*relief
+    tape = .092*(.71+.29*smooth(t/.08))*smooth((1.048-t)/.093)
+    piping = .041*bell((t-.112)/.108)+.034*bell((t-.88)/.097)
+    cord = .057*bell((t-.282-.422*stripe)/.12)
+    seam = -.034*bell((t-1.084)/.068)
+    return (tape+piping+cord+seam)*relief
 
 
-def lacing(x, fall):
-    """Two folded edges, three pairs of eyelets and alternating overpasses."""
+def placket(x, fall):
+    """Two folded edges and three pairs of eyelets under the separate cords."""
     u = abs(x)
     panel = smooth((fall-.19)/.142)*smooth((1.29-fall)/.134)
-    lip = smooth((.292-u)/.055)*smooth((u-.025)/.057)
-    h = (.038*lip-.04*bell(x/.045)+.037*bell((u-.252)/.035))*panel
+    lip = smooth((.314-u)/.045)*smooth((u-.042)/.041)
+    h = (.083*lip-.056*bell(x/.049)+.031*bell((u-.277)/.036))*panel
+    h += .021*stitches(fall/.13)*bell((u-.242)/.019)*panel
     for y in (.399, .734, 1.069):
         d = np.hypot(u-.167,fall-y)
-        h += .024*bell((d-.064)/.028)-.038*bell(d/.044)
-    for y, side in ((.567,1), (.902,-1)):
-        # The cord passes over the slit between the panels, bridging the
-        # recess. Keep it round and let the lower strand dip at the crossing.
-        over = (.158+.023*bell(x/.09))*bell((fall-y-side*x)/.080)
-        under = .134*bell((fall-y+side*x)/.078)
-        h = np.maximum(h, np.maximum(over,under)*smooth((.191-u)/.071))
+        h += .041*bell((d-.071)/.027)-.047*bell(d/.042)
     return h
 
 
-def buckle(u, v):
-    """The rounded frame, pin and riveted plate also define the metal in the preview."""
-    ring = (abs((u+.108)/.247)**3.4+abs(v/.175)**3.4)**(1/3.4)
-    rim = .127*smooth((.292-abs(ring-1.))/.196)
-    pin = .171*smooth((.056+.04*u-abs(v-.091*u))/.032)*smooth((.336-abs(u+.109))/.061)
+def mounting_plate(u, v):
+    """The plate supporting the hinge of the buckle."""
     plate = np.maximum(abs(u-.309)-.104,abs(v)-.095)
     outline = smooth((.064-plate)/.045)
     head = .087*outline + .052*bell((u-.308)/.046)*bell((abs(v)-.070)/.044)
-    return np.maximum.reduce([rim,pin,head])
+    return head
 
 
-def loft(grid):
+def loft(grid, *, loop=False):
     """Join successive loops, close the ends and keep the winding outward."""
     rows, cols, _ = grid.shape
     ids = np.arange(rows*cols).reshape(rows, cols)
     nxt = np.roll(ids, -1, axis=1)
     a, b, c, d = ids[:-1], nxt[:-1], nxt[1:], ids[1:]
-    ends = [grid[0].mean(axis=0), grid[-1].mean(axis=0)]
-    faces = np.vstack([np.stack((a,b,c), -1).reshape(-1,3), np.stack((a,c,d), -1).reshape(-1,3),
-                       np.column_stack((nxt[0], ids[0], np.full(cols, ids.size))),
-                       np.column_stack((ids[-1], nxt[-1], np.full(cols, ids.size+1)))])
-    mesh = Mesh(np.vstack([grid.reshape(-1,3), ends]), faces)
+    points = grid.reshape(-1,3)
+    if loop:
+        a, b = ids, nxt
+        c, d = np.roll(b,-1,axis=0), np.roll(a,-1,axis=0)
+    faces = np.vstack([np.stack((a,b,c), -1).reshape(-1,3), np.stack((a,c,d), -1).reshape(-1,3)])
+    if not loop:
+        ends = [grid[0].mean(axis=0), grid[-1].mean(axis=0)]
+        points = np.vstack([points, ends])
+        faces = np.vstack([faces, np.column_stack((nxt[0], ids[0], np.full(cols, ids.size))),
+                           np.column_stack((ids[-1], nxt[-1], np.full(cols, ids.size+1)))])
+    mesh = Mesh(points, faces)
     if mesh.volume() < 0:
         mesh.faces = faces[:, ::-1]
     return mesh
@@ -166,9 +183,10 @@ class Tunic:
     neck: float = .50
     belt: bool = True
     braid: bool = True
+    weave: float = .82
 
     def __post_init__(self):
-        for key in ("length", "ease", "folds", "sleeve", "neck"):
+        for key in ("length", "ease", "folds", "sleeve", "neck", "weave"):
             if not 0 <= getattr(self, key) <= 1:
                 raise ValueError(f"{key} must be between 0 and 1.")
 
@@ -179,8 +197,10 @@ CUTS = {"Travel": Tunic(), "Long": Tunic(length=.88, sleeve=.18, neck=.26),
 
 # Keep an entire ring of vertices on either side of each binding. The
 # silhouette, woven relief and preview material then share one boundary.
-HEM_ROWS = 20
-NECK_ROWS = 19
+HEM_ROWS = 25
+NECK_ROWS = 24
+SKIRT_ROWS = 173
+BELT_ROWS = 37
 HEM_WIDTH = .485
 CUFF_WIDTH = .369
 BELT_HALF = .273
@@ -205,8 +225,8 @@ class Fitting:
             self.eyes.append(ellipsoid((lo+hi)*.5-[0.,0.,.011], np.eye(3), (hi-lo)*.55, 20, 30))
         # Spend the extra columns around the laces, where each crossing
         # spans only a few samples on the regular grid.
-        a = angles(304)
-        self.axis = a-.115*np.sin(4*a)*bell(np.sin(.5*a)/.23)
+        a = angles(448)
+        self.axis = a-.087*np.sin(4*a)*bell(np.sin(.5*a)/.23)
         self.waist = 1.94
         self.step = .04
         self.bottom = -3.4
@@ -268,12 +288,12 @@ class Fitting:
         if cut.belt:
             # Reserve a strip for the belt. Both of its edges share vertices
             # with the cloth, avoiding a boolean through a nearly parallel fold.
-            skirt = np.linspace(bottom+HEM_WIDTH, centre[0]-.291, 125)
-            chest = np.linspace(centre[0]+.291, top-binding_width, 107, endpoint=False)
+            skirt = np.linspace(bottom+HEM_WIDTH, centre[0]-.291, SKIRT_ROWS)
+            chest = np.linspace(centre[0]+.291, top-binding_width, 142, endpoint=False)
             y = np.vstack((hem, skirt, chest, neck))
             skirt_rows = len(hem)+len(skirt)
         else:
-            y = np.vstack((hem, np.linspace(bottom+HEM_WIDTH, top-binding_width, 212,
+            y = np.vstack((hem, np.linspace(bottom+HEM_WIDTH, top-binding_width, 325,
                                             endpoint=False), neck))
         lower, upper = y-bottom, top-y
         waist = y-self.waist
@@ -295,31 +315,52 @@ class Fitting:
             folds += .057*np.sin(15*hip+.76*np.sin(6*hip)+cinch)*bell((abs(cinch)-.47)/.46)
             folds *= smooth((abs(cinch)-.22)/.15)
         r += cut.folds*folds*smooth(upper/.31)
+        # Anchor the shoulder to the untrimmed pattern. Lifting it from
+        # the outside of the trim instead can roll the binding inside out.
+        shoulder_x = abs(r*np.sin(a))
         # Space the braid by the distance along the edge, including the descent
         # to the point of the neck opening.
         if cut.braid:
             rim = np.column_stack((r[-1]*np.sin(self.axis), top, r[-1]*np.cos(self.axis)))
             lengths = np.linalg.norm(np.roll(rim,-1,axis=0)-rim, axis=1)
             neck = 2*np.pi*np.r_[0.,lengths.cumsum()[:-1]]/lengths.sum()
-            binding = trim(upper, neck, 18, binding_width, .71)
+            binding = trim(upper, neck, 18, binding_width, .81-.28*np.sin(a)**4)
             r += trim(lower, hip, 30, HEM_WIDTH)
         else:
             binding = .054*bell((upper-.075)/.06)
             r += .054*bell((lower-.075)/.06)
         r += binding*(1-.31*np.sin(a)**4)
+        # A pair of side seams runs down from the armholes. Let the seam
+        # disappear under the hem tape and into the belt.
+        seam = np.cos(a)*r-.145
+        field = smooth((lower-(HEM_WIDTH if cut.braid else .12))/.086)
+        field *= smooth((upper-(binding_width if cut.braid else .12))/.098)
+        if cut.belt:
+            field *= smooth((abs(cinch)-.293)/.09)
+        join = .037*bell((seam-.064)/.047)-.029*bell(seam/.035)
+        r += field*join*smooth((3.79-y)/.34)
+        if cut.weave:
+            cloth = hip+smooth((cinch+.32)/1.5)*(self.chest[None,:]-hip)
+            # Keep the cut edges smooth. The placket and the laces have
+            # their own surface and sit above the weave.
+            plain = smooth((abs(r*np.sin(a))-.28)/.064)+smooth((top[0]-y-1.26)/.09)
+            field *= np.clip(plain+smooth(-front), 0, 1)
+            r += field*cut.weave*weave(cloth, y, 78)
         u = r*np.sin(a)
-        r += lacing(u,top[0]-y)*smooth(front)
+        r += placket(u,top[0]-y)*smooth(front)
         # Keep the bottom of a deep pleat clear of the thigh, even at minimum ease.
         r = .5*(r+body+.068+np.hypot(r-body-.068,.022))
         r += .125*bell((y-4.85)/.52)*smooth((abs(np.sin(a))-.62)/.26)
         x, z = r*np.sin(a), r*np.cos(a)
         # A radial allowance vanishes on the almost horizontal shoulder.
         # Give the yoke a vertical allowance over the acromion as well.
-        y += .184*smooth((abs(x)-.81)/.65)*bell((y-5.03)/.64)
+        y += .184*smooth((shoulder_x-.81)/.65)*bell((y-5.03)/.64)
         # Turn the seam up over the shoulder, then taper it into the armpit.
         sx, sy, sz = self.joints["l-shoulder"]
-        seam = abs(x)-sx+.18+.145*bell((y-sy+.20)/.57)
-        ridge = .058*bell((seam+.046)/.056)-.014*bell((seam-.041)/.043)
+        seam = shoulder_x+.125*bell((y-4.85)/.52)*abs(np.sin(a))-sx+.18+.145*bell((y-sy+.20)/.57)
+        ridge = .056*smooth((.081-abs(seam+.066))/.061)-.031*bell((seam-.033)/.049)
+        ridge += .029*bell((seam+.063)/.038)*stitches((y-.78*z)/.148)
+        ridge *= smooth((upper-binding_width-.038)/.22)
         ridge *= smooth((y-sy+.96)/.53)
         crown = smooth((y-sy+.033)/.76)
         y += ridge*crown
@@ -340,7 +381,7 @@ class Fitting:
         up = unit(np.cross([0,0,1], axis))
         frame = np.stack([up, np.cross(axis,up), axis])
         arm = solid(self.body).transform(np.column_stack((frame, -frame@shoulder)))
-        a = angles(128)[None, :]
+        a = angles(196)[None, :]
         rays = np.vstack((np.cos(a), np.sin(a)))
         end = np.linalg.norm(elbow-shoulder)*(.37+.41*cut.sleeve)
         samples = np.linspace(.76, end, 10)
@@ -348,7 +389,7 @@ class Fitting:
         for depth in samples:
             loop = min(arm.slice(depth).to_polygons(), key=lambda p: np.linalg.norm(p.mean(axis=0)))
             rows.append(reach(loop, rays))
-        length = np.linspace(-.81, end, 96)[:, None]
+        length = np.linspace(-.81, end, 126)[:, None]
         cuff = end-length
         r = gaussian_filter(rows, (1.5, 1.), mode=("nearest", "wrap"))
         coords = np.broadcast_arrays((length-.76)/(samples[1]-.76), np.arange(a.size))
@@ -358,13 +399,17 @@ class Fitting:
         # Slack hangs under the arm. On top the cloth is pulled from the
         # shoulder to the cuff, with shorter folds fanning around the armpit.
         pull = np.cos(a)
+        # Nip in the underside so the thick cuff cannot touch the ribs
+        # again below the armpit and close a tiny passage.
+        r -= .123*smooth((-pull-.34)/.60)*smooth((length-.35)/.48)
         folds = .042*np.cos(5*a+.81*length+.65*np.sin(2*a))
         folds -= .048*bell((pull-.31+.34*length)/.172)*bell((length-.58)/.56)
         crease = (cuff-.52-.29*pull-.056*np.sin(a))/.115
         folds += (.096*bell(crease)-.053*bell((crease-.97)/.54))*smooth((1.-pull)/.79)
         folds += .07*bell((cuff-.47+.19*pull-.053*np.sin(3*a))/.108)
         r += cut.folds*folds*smooth(cuff/.38)*smooth((length+.25)/.75)
-        r += trim(cuff,a,14,CUFF_WIDTH,.81) if cut.braid else .066*bell((cuff-.078)/.065)
+        r += trim(cuff,a,14,CUFF_WIDTH,.94) if cut.braid else .066*bell((cuff-.078)/.065)
+        r += cut.weave*weave(a, length, 38)*smooth((cuff-(CUFF_WIDTH if cut.braid else .12))/.092)
         r *= .28+.72*smooth((length+1.03)/1.16)
         grid = np.stack((r*np.cos(a), r*np.sin(a), np.broadcast_to(length,r.shape)), -1)
         grid = np.concatenate((grid, [grid[-1]*[.86,.86,1]-[0,0,.022],
@@ -377,25 +422,132 @@ class Fitting:
     def belt(self, centre):
         """Curve a leather band and its buckle over the same waist sections."""
         a = self.axis[None,:]
-        t = np.linspace(-1.,1.,37)[:,None]
+        t = np.linspace(-1.,1.,BELT_ROWS)[:,None]
         v = BELT_HALF*t
         y = centre + v
-        r = self.radius(y)+.224
-        r += .019*bell((abs(t)-.78)/.078)-.052*smooth((abs(t)-.85)/.15)
+        r = self.radius(y)+.289
+        r -= .049*smooth((abs(t)-.86)/.14)
+        r -= .021*bell((abs(t)-.70)/.091)
+        r += .033*stitches(63*self.hip[None,:]/(2*np.pi))*bell((abs(t)-.70)/.085)
         u = np.arctan2(np.sin(a),np.cos(a))*BUCKLE_SCALE
         # The free end passes under a keeper, then tapers beyond the last hole.
         tip = smooth((1.61+u-.118*(v/.20)**2)/.046)
         r += .059*tip*smooth((.209-abs(v))/.038)*smooth((.20-u)/.064)
-        r += .103*smooth((.095-abs(u+.603))/.052)*smooth((.28-abs(v))/.056)
         for k in range(3):
             r -= .079*bell((u+.864+.226*k)/.046)*bell(v/.051)
-        r += buckle(u,v)
+        # The mounting plate is tucked into the strap. Its frame and pin
+        # are solid pieces with their own cross sections.
+        r += mounting_plate(u,v)
         return np.stack((r*np.sin(a), y, r*np.cos(a)), -1)
 
-    def pieces(self, cut):
+    def hardware(self):
+        """Bend the metal frame and tongue around the waist, embedding
+        their backs into the leather while leaving a hard edge in front.
+        """
+        def mount(u, v, offset):
+            theta = u/BUCKLE_SCALE
+            y = self.belt_line(theta)+v
+            # Interpolate through column N (the same as zero) at the front
+            # closure. Interpolating back to index 0 would sample the rear.
+            col = np.interp(theta % (2*np.pi), np.r_[self.axis, 2*np.pi],
+                            np.arange(len(self.axis)+1))
+            r = map_coordinates(self.sections, ((y-self.bottom)/self.step, col),
+                                order=1, mode="grid-wrap") + .287 + offset
+            return np.stack((r*np.sin(theta),y,r*np.cos(theta)),-1)
+
+        a = angles(96)[:,None]
+        b = angles(16)[None,:]
+        q = (abs(np.cos(a))**3.4+abs(np.sin(a))**3.4)**(-1/3.4)
+        u = -.112 + (.27+.052*np.cos(b))*q*np.cos(a)
+        v = (.181+.052*np.cos(b))*q*np.sin(a)
+        frame = loft(mount(u,v,.056+.107*np.sin(b)), loop=True)
+
+        t = np.linspace(0,1,36)[:,None]
+        u = -.448+.698*t+0*b
+        v = .09*u+(.042+.025*t)*np.cos(b)
+        h = .067 + .153*np.sin(b)+.023*bell((t-.13)/.14)
+        pin = loft(mount(u,v,h))
+        return {"Buckle": frame, "Pin": pin}
+
+    def fastenings(self, tunic, cut):
+        """Fit the cords and free strap end to the front of this particular cut."""
+        # The front column is the centre of the slit. Ignore the return
+        # rings inside the neck and interpolate along the shirt itself.
+        slit = tunic.vertices[:-2:len(self.axis)][2:-2]
+        neck = self.edges(cut)[1][0]
+        parts = {}
+        t = np.linspace(-1.,1.,28)[:,None]
+        q = np.linspace(-1.,1.,13)[None,:]
+        for i, mid in enumerate((.567,.902)):
+            for j, side in enumerate((1,-1)):
+                # Only one strand rises at each crossing. Both must touch
+                # the shirt in the STL, including beneath the crossover.
+                x = .174*t-.039*side*q
+                y = neck-mid-.174*side*t-.039*q
+                centre = np.interp(y,slit[:,1],slit[:,2])
+                height = .133+.056*np.sqrt(1.-q*q)+.065*(i==j)*bell(t/.42)
+                z = centre+height-.031*t**6
+                face = np.stack((x,y,z),-1)
+                # A buried flat back keeps the two rounded strands from
+                # grazing one another at their crossing.
+                back = np.stack((x,y,centre-.092),-1)
+                parts[f"Lace {1+2*i+j}"] = loft(np.concatenate((face,back[:,::-1]),axis=1))
+        if cut.belt:
+            parts.update(self.hardware())
+            parts["Strap end"] = self.strap_end(tunic)
+        return parts
+
+    def strap_end(self, tunic):
+        """The end turns down from the keeper and lies over the hip folds."""
+        px,py,pz = tunic.vertices.T
+        front = (pz>.18) & (px> -1.58) & (px<-.24) & (py>0.) & (py<2.40)
+        surface = LinearNDInterpolator(tunic.vertices[front,:2], pz[front])
+        t = np.linspace(0,1,103)[:,None]
+        s = np.linspace(-1.,1.,21)[None,:]
+        x = -.701-.371*t-.059*np.sin(np.pi*t)+.176*s
+        y = self.waist+.102-1.76*t+.15*abs(s)**1.6*t**5-.035*s
+        contact = surface(x,y)
+        face = gaussian_filter(contact, (2.46,3.), mode="nearest")
+        # A shallow crown, burnished edges, two lines of saddle stitching.
+        edge = bell((abs(s)-.724)/.121)
+        leather = .125-.037*s**2-.039*smooth((abs(s)-.88)/.12)
+        leather = leather + edge*(.032*stitches(12*t+.07*s)-.018)
+        leather += .058*bell(s/.31)*bell((t-.88)/.035)
+        leather += .076*smooth((.054-abs(t-.091))/.023)
+        leather *= .47+.53*smooth(t/.043)
+        outside = np.stack((x,y,np.maximum(face,contact-.026)+leather),-1)
+        inside = np.stack((x,y,contact-.129),-1)
+        # Close each end across the width. A single fan from the centre
+        # cuts across the curved return at the pointed end.
+        grid = np.concatenate((outside,inside[:,::-1]),axis=1)
+        n = len(grid[0])
+        m = loft(grid)
+        a = np.arange(len(s[0])-1)
+        caps = np.vstack((np.column_stack((a,a+1,n-2-a)),
+                          np.column_stack((a,n-2-a,n-1-a))))
+        faces = np.vstack((m.faces[:-2*n], caps, caps[:,::-1]+n*(len(grid)-1)))
+        return Mesh(m.vertices[:-2], faces)
+
+    def separate_belt(self, tunic):
+        """Close the editable strap behind the front and fill in the shirt
+        underneath. The print mesh shares the two boundaries instead.
+        """
+        grid = tunic.vertices[:-2].reshape(-1, len(self.axis), 3)
+        start = 2+HEM_ROWS+SKIRT_ROWS  # two rings turn the hem inward
+        stop = start+BELT_ROWS
+        shirt = loft(np.concatenate((grid[:start], grid[stop:])))
+        belt = grid[start:stop]
+        lining = np.stack((grid[stop], grid[start-1]))*[.964,1.,.964]
+        lining[:, :, 1] = belt[[-1,0],:,1]
+        return shirt, loft(np.concatenate((belt,lining)), loop=True)
+
+    def pieces(self, cut, *, split_belt=False):
         sleeve = self.sleeve(cut)
         parts = {"Tunic": self.tunic(cut), "Left sleeve": sleeve,
                  "Right sleeve": sleeve.scaled([-1,1,1])}
+        parts.update(self.fastenings(parts["Tunic"],cut))
+        if cut.belt and split_belt:
+            parts["Tunic"], parts["Belt"] = self.separate_belt(parts["Tunic"])
         return parts
 
     def dressed(self, cut):
@@ -409,7 +561,7 @@ class Fitting:
         # Only coalesce the shortest edges. Collapsing a longer edge where
         # the collar touches the neck can fold a neighbouring triangle over.
         mesh = compact(mesh_of(outer[0]), min_length=.00008)
-        return retriangulate(mesh, min_cross=2.e-8)
+        return retriangulate(mesh, min_cross=4.e-8)
 
     def millimetres(self, mesh, height=75.):
         """Use the donor's full height even for separate items in the studio."""
@@ -442,7 +594,7 @@ if __name__ == "__main__":
     parser.add_argument("--build", choices=BUILDS, default="Broad")
     parser.add_argument("--cut", choices=CUTS, default="Travel")
     parser.add_argument("--height", type=float, default=75., help="Standing height in millimetres")
-    for key in ("length", "ease", "folds", "sleeve", "neck"):
+    for key in ("length", "ease", "folds", "sleeve", "neck", "weave"):
         parser.add_argument("--"+key, type=float, help="Override the cut, from 0 to 1")
     for key in ("belt", "braid"):
         parser.add_argument("--"+key, action=argparse.BooleanOptionalAction)

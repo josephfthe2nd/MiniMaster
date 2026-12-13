@@ -18,7 +18,7 @@ def clothes(monkeypatch):
 
 
 def test_tunic_controls_are_bounded(clothes):
-    for name in ("length", "ease", "folds", "sleeve", "neck"):
+    for name in ("length", "ease", "folds", "sleeve", "neck", "weave"):
         for bad in (-.01, 1.01, np.nan):
             with pytest.raises(ValueError):
                 clothes.Tunic(**{name: bad})
@@ -38,13 +38,45 @@ def test_folds_follow_distance_around_the_cloth_including_the_last_edge(clothes)
     assert folds[0, 0] == pytest.approx(folds[0, 1])
 
 
-def test_laces_alternate_and_buckle_has_a_recess_behind_its_pin(clothes):
-    x = np.array([-.09, .09])
-    first = clothes.lacing(x, np.full_like(x, .567+.09))
-    second = clothes.lacing(x, np.full_like(x, .902+.09))
-    assert first[1] > first[0] and second[1] < second[0]
-    pin, recess, rim = clothes.buckle(np.full(3, -.108), np.array([0., .09, .175]))
-    assert min(pin, rim) > recess+.09
+def test_weave_turns_continuously_around_a_panel(clothes):
+    y = np.linspace(0., 4., 200)
+    threads = clothes.weave(0., y, 78)
+    assert np.allclose(threads, clothes.weave(2*np.pi, y, 78))
+    assert np.ptp(threads) > .006
+
+
+@pytest.mark.skipif(not mhbase.available(), reason="MakeHuman assets not fetched")
+def test_hardware_wraps_the_waist_and_cords_alternate(clothes):
+    fit = clothes.Fitting()
+    parts = fit.pieces(clothes.Tunic(), split_belt=True)
+    # An independent ring surrounds the waist and another frames the buckle.
+    for name in ("Belt", "Buckle"):
+        assert clothes.solid(parts[name]).genus() == 1
+    assert parts["Buckle"].bounds[0][2] > 1.25
+    assert parts["Strap end"].bounds[0][1] < fit.waist-1.3
+    assert parts["Pin"].bounds[1][2] > parts["Buckle"].bounds[1][2]
+
+    def crossing(number):
+        v = parts[f"Lace {number}"].vertices
+        return v[abs(v[:, 0]) < .029, 2].max()
+
+    assert crossing(1) > crossing(2) and crossing(4) > crossing(3)
+    unbelted = fit.pieces(clothes.Tunic(belt=False), split_belt=True)
+    assert not {"Belt", "Buckle", "Pin", "Strap end"}.intersection(unbelted)
+
+
+@pytest.mark.skipif(not mhbase.available(), reason="MakeHuman assets not fetched")
+def test_weave_displaces_cloth_but_leaves_belt_and_binding_smooth(clothes):
+    fit = clothes.Fitting()
+    bare = fit.tunic(clothes.Tunic(weave=0.))
+    textured = fit.tunic(clothes.Tunic(weave=1.))
+    assert np.array_equal(bare.faces, textured.faces)
+    x, y, z = bare.vertices.T
+    centre = fit.belt_line(np.arctan2(x,z))
+    distance = np.linalg.norm(textured.vertices-bare.vertices, axis=1)
+    assert np.max(distance[abs(y-centre)<.27]) < 1.e-9
+    assert np.max(distance[:len(fit.axis)*clothes.HEM_ROWS]) < 1.e-9
+    assert np.max(distance[(y<1.) & (y>0.)]) > .005
 
 
 @pytest.mark.skipif(not mhbase.available(), reason="MakeHuman assets not fetched")

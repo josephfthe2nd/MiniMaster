@@ -14,7 +14,7 @@ Why it exists: appendages that read as "slapped over the skin" lack the bone, mu
 - The `plume` pass adds 75 more (none of them already listed), 403 in all. Its licences are `PD`, `PD-US` (the twelve book plates: public domain in the United States, published 1906; their author died in 1962, so check before use where the term runs from the author's death), `CC0`, `CC-BY-2.0`, `CC-BY-4.0` and `CC-BY-SA-2.0`.
 - The centaur abdomen study adds two public domain plates from Gray's Anatomy, bringing the total to 405.
 - The species studies add fourteen photographs of scales, fins, fur, jaws and horns, bringing the total to 419.
-- The tunic study adds five public domain images from the Metropolitan Museum of Art, bringing the total to 424.
+- The tunic study adds eight public domain images from the Metropolitan Museum of Art, bringing the total to 427.
 
 ## Key numbers
 
@@ -466,10 +466,10 @@ Collected for the question of why the feathered wing and its feathers look wrong
 
 Listed by the searches but not downloaded, so not described and not counted (Wikimedia's file host refused nearly every request from this session's network; fetch and look at them before using them). Licences as the search reported them: `Birdwing.svg` (labelled wing topography, CC-BY-SA-2.5), `BirdWingFeatherSketch.svg` (PD), `Wing taxis.jpg` (PD), `Koerperteile der voegel.png` (CC0), `1911 EB Wing muscles of a Goose.png` (PD), `Types de plumes. - Larousse pour tous, -1907-1910-.jpg` (PD), `Feather zipping microstructure.svg` (CC0), `Buteo buteo primary secondary.jpg` (CC-BY-2.5), `Bird wing specimens.jpg` (CC-BY-SA-3.0), `Patagioenas fasciata wing specimens` (CC-BY-2.0), `Miscellaneous bird wings in Biology Preparation Lab - Burke Museum - 01` (CC-BY-SA-3.0), `Swan.spreads.wings.arp.jpg` (PD), all on Wikimedia Commons.
 
-### Clothing study (5)
+### Clothing study (8)
 
 These pictures were inspected for the [standing tunic study](clothes_study.md).
-The museum marks all five objects as public domain in its collection records.
+The museum marks all eight objects as public domain in its collection records.
 
 | ID | Work and source | Creator and date | Licence | Observation |
 | --- | --- | --- | --- | --- |
@@ -478,6 +478,9 @@ The museum marks all five objects as public domain in its collection records.
 | `clothes/T03` | [Bronze statuette of Artemis, The Metropolitan Museum of Art](https://www.metmuseum.org/art/collection/search/255695) | Greek, third to first century BCE | PD | Short folds converge on the gathered waist. The hem flares at the sides and the folds below hang in groups. |
 | `clothes/T04` | [Belt Buckle, The Metropolitan Museum of Art](https://www.metmuseum.org/art/collection/search/465436) | Frankish, mid-sixth century | PD | A narrow tongue reaches across the opening and over the thick frame. A broad plate continues along the strap. |
 | `clothes/T05` | [Buckle, The Metropolitan Museum of Art](https://www.metmuseum.org/art/collection/search/465366) | Frankish, 500–550 CE | PD | The pin widens where it rests over one side of the curved frame. The recessed openings on either side make the pin stand out. |
+| `clothes/T06` | [Textile Fragment, The Metropolitan Museum of Art](https://www.metmuseum.org/art/collection/search/444068) | Attributed to Egypt, third century | PD | Fine threads run across the ground cloth. The dark insert has a visibly coarser grain and catches the light differently. |
+| `clothes/T07` | [Textile Fragment, The Metropolitan Museum of Art](https://www.metmuseum.org/art/collection/search/475262) | Coptic, sixth century | PD | Short repeated marks follow both sides of a broad decorative band. The outside lines remain continuous between the marks. |
+| `clothes/T08` | [Textile Fragment, The Metropolitan Museum of Art](https://www.metmuseum.org/art/collection/search/475241) | Coptic, 300–600 CE | PD | Small alternating bars along the edges distinguish the ornament from the plain cloth. Their spacing varies slightly around the corners. |
 
 ### Species studies (14)
 
