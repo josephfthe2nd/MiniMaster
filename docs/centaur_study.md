@@ -1,8 +1,8 @@
 # A standing centaur
 
 This study asks whether a human torso can grow out of a horse's shoulders. It uses one
-adult figure in a quiet stance. The character builder, saved documents, pose controls
-and extra leg preset are unchanged.
+adult figure in a quiet stance. The [character creator](character_creator.md)
+now offers this form with shared face controls. The extra leg preset is unchanged.
 
 ![Three views of the same standing centaur in neutral clay.](images/centaur_views.jpg)
 

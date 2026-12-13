@@ -1,7 +1,7 @@
 # A fitted tunic
 
-This standalone study fits one garment to three adult bodies in the standing
-pose. The character builder and saved characters are unchanged. The four
+The [character creator](character_creator.md) now fits this tunic to an
+edited human body. The standalone study remains available. The four
 examples show Travel on Broad, Long on Slender, Short on Stocky and a loose
 variation on Broad.
 

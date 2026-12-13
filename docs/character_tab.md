@@ -1,5 +1,9 @@
 # The Character tab
 
+See the [character creator guide](character_creator.md) for the shared file,
+outfit, regional face controls, species studies and bust export. This page
+describes the appendage controls and the original draft renderer.
+
 Add, remove and tune appendages (wings, tails, horns, extra limbs) on a realistic character **in the
 running studio**, see the result and print it. Design context:
 [appendages_system_design.md](appendages_system_design.md) (D1, D7 steps 3-4, D9 and the T4 status in

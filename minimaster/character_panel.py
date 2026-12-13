@@ -26,6 +26,7 @@ the CC0 assets the tab says so and the rest of the app is unaffected.
 
 from __future__ import annotations
 
+import gc
 import math
 import threading
 import tkinter as tk
@@ -124,8 +125,15 @@ class SliderRow:
         self.frame.columnconfigure(1, weight=1)
         self.entry.bind("<Return>", self._typed)
         self.entry.bind("<FocusOut>", self._typed)
-        if on_press:
-            self.scale.bind("<ButtonPress-1>", lambda e: on_press(), add="+")
+        def start_drag(event):
+            if on_press:
+                on_press()
+            # Tk repeats trough increments on a timer. A slow mesh build
+            # could let a queued increment overwrite the last drag value.
+            self.scale.tk.call("ttk::scale::Jump", self.scale, event.x, event.y)
+            return "break"
+
+        self.scale.bind("<ButtonPress-1>", start_drag)
         if on_release:
             self.scale.bind("<ButtonRelease-1>", lambda e: on_release(), add="+")
         self._syncing = False
@@ -238,12 +246,13 @@ class CharacterPanel(ttk.Frame):
     """The Character tab. ``app`` is the studio window (or ``None`` in tests); ``view_parent`` is
     the widget the image view is created in (default: the app)."""
 
-    def __init__(self, master, app=None, view_parent=None, resources=None):
+    def __init__(self, master, app=None, view_parent=None, resources=None, initial=None):
         super().__init__(master)
         _UI_THREAD[0] = threading.get_ident()
         self.app = app
         self._view_parent = view_parent
         self._resources = resources
+        self._initial = initial
         self.lab = None
         self._view = None
         self._built = False
@@ -314,6 +323,7 @@ class CharacterPanel(ttk.Frame):
         if self.lab is not None:
             self.lab.on_frame = self.lab.on_change = self.lab.on_error = None
             self.lab.close()
+            self.creator.panel = None
         super().destroy()
         drain_deferred()
 
@@ -323,6 +333,11 @@ class CharacterPanel(ttk.Frame):
     # -- building ----------------------------------------------------------------------------
 
     def _build(self) -> None:
+        # Windows may otherwise release a previous window's Tcl interpreter
+        # during the first allocation-heavy mesh build on the preview thread.
+        # Collect detached widget cycles here while still on the Tk thread.
+        gc.collect()
+        drain_deferred()
         for child in self.winfo_children():
             child.destroy()
         self._built = True
@@ -338,7 +353,7 @@ class CharacterPanel(ttk.Frame):
         # the final preview and the export mesh the body at level 1 when a root is welded (Lab.final_levels ->
         # weld.default_levels, the command line's decision too);
         # the draft is the proxy either way
-        self.lab = L.Lab(self._resources, size=(640, 560), levels=None)
+        self.lab = L.Lab(self._resources, character=self._initial, size=(640, 560), levels=None)
         self.lab.on_change = self._on_change
         self.lab.on_error = lambda exc: self._say(f"preview failed: {exc}", error=True)
         self.view.bind_lab(self.lab)
@@ -346,18 +361,19 @@ class CharacterPanel(ttk.Frame):
         self.view.on_cancel = self.cancel_placing
         self.lab.frame_content(refresh=False)
 
+        from .creator_panel import CreatorControls
         self.scroll = ScrolledFrame(self)
-        self.scroll.pack(fill="both", expand=True)
-        root = self.scroll.inner
-        self._build_top(root)
+        self.creator = CreatorControls(self)
+        root = self.creator.pages["Parts"]
         self._build_appendages(root)
         self.props = ttk.LabelFrame(root, text="Selected appendage", padding=4)
         self.props.pack(fill="x", padx=4, pady=3)
-        self._build_body(root)
-        self._build_adaptation(root)
-        self._build_file_print(root)
+        self.creator.build()
+        self._build_file_print(self.scroll.inner)
         self.status = ttk.Label(self, text="", anchor="w", wraplength=320, padding=(6, 3))
         self.status.pack(side="bottom", fill="x")
+        self.scroll.pack(fill="both", expand=True)
+        self.creator.sync()
         self._rebuild_props()
         self._refresh_list()
         self._sync_body()
@@ -366,16 +382,16 @@ class CharacterPanel(ttk.Frame):
     def _build_top(self, root) -> None:
         bar = ttk.Frame(root)
         bar.pack(fill="x", padx=4, pady=(4, 0))
-        self.undo_btn = ttk.Button(bar, text="Undo", width=4, command=self.undo)
-        self.undo_btn.pack(side="left")
-        self.redo_btn = ttk.Button(bar, text="Redo", width=4, command=self.redo)
-        self.redo_btn.pack(side="left", padx=2)
+        self.undo_btn = ttk.Button(bar, text="Undo", width=5, command=self.undo)
+        self.undo_btn.pack(side="left", fill="x", expand=True)
+        self.redo_btn = ttk.Button(bar, text="Redo", width=5, command=self.redo)
+        self.redo_btn.pack(side="left", padx=2, fill="x", expand=True)
         ttk.Separator(bar, orient="vertical").pack(side="left", fill="y", padx=4)
         for name, label in (("front", "Front"), ("back", "Back"), ("left", "Left")):
-            ttk.Button(bar, text=label, width=4,
-                       command=lambda n=name: self.lab.set_view(n)).pack(side="left", padx=1)
+            ttk.Button(bar, text=label, width=5, command=lambda n=name: self.lab.set_view(n)).pack(
+                side="left", fill="x", expand=True, padx=1)
         ttk.Button(bar, text="Frame", width=5,
-                   command=lambda: self.lab.frame_content()).pack(side="left", padx=1)
+                   command=lambda: self.lab.frame_content()).pack(side="left", fill="x", expand=True, padx=1)
 
     def _build_body(self, root) -> None:
         lf = ttk.LabelFrame(root, text="Body", padding=4)
@@ -469,24 +485,26 @@ class CharacterPanel(ttk.Frame):
         self.notes_label.pack(anchor="w", fill="x")
 
     def _build_file_print(self, root) -> None:
-        lf = ttk.LabelFrame(root, text="File", padding=4)
-        lf.pack(fill="x", padx=4, pady=3)
-        for text, cmd in (("New", self.new_dialog), ("Open", self.load_dialog),
-                          ("Save", self.save), ("Save as", self.save_dialog)):
-            ttk.Button(lf, text=text, width=7, command=cmd).pack(side="left", padx=1)
-        pf = ttk.LabelFrame(root, text="Print", padding=4)
+        pf = self.print_frame = ttk.LabelFrame(root, text="Print", padding=4)
         pf.pack(fill="x", padx=4, pady=3)
-        from .character.printprep import SIZE_PRESETS
+        from .character import design
         row = ttk.Frame(pf)
         row.pack(fill="x")
         ttk.Label(row, text="size").pack(side="left")
         self.size_var = StringVar(value="medium")
-        ttk.Combobox(row, textvariable=self.size_var, values=sorted(SIZE_PRESETS, key=SIZE_PRESETS.get),
-                     state="readonly", width=8).pack(side="left", padx=4)
+        box = ttk.Combobox(row, textvariable=self.size_var, values=design.CHOICES["size"],
+                           state="readonly", width=8)
+        box.pack(side="left", padx=4)
+        box.bind("<<ComboboxSelected>>", lambda _: self.creator.edit(size=self.size_var.get()))
         self.base_var = BooleanVar(value=True)
-        ttk.Checkbutton(row, text="base", variable=self.base_var).pack(side="left")
         self.fit_var = BooleanVar(value=False)
-        ttk.Checkbutton(row, text="widen base", variable=self.fit_var).pack(side="left", padx=4)
+        self.base_buttons = (
+            ttk.Checkbutton(row, text="base", variable=self.base_var,
+                            command=lambda: self.creator.edit(base=self.base_var.get())),
+            ttk.Checkbutton(row, text="widen base", variable=self.fit_var,
+                            command=lambda: self.creator.edit(fit_base=self.fit_var.get())))
+        for button in self.base_buttons:
+            button.pack(side="left", padx=2)
         row2 = ttk.Frame(pf)
         row2.pack(fill="x", pady=(4, 0))
         ttk.Button(row2, text="Check printability", command=self.check_print).pack(side="left")
@@ -900,12 +918,22 @@ class CharacterPanel(ttk.Frame):
     # -- print ---------------------------------------------------------------------------------
 
     def _export_options(self) -> dict:
-        return dict(size=self.size_var.get(), with_base=self.base_var.get(),
-                    fit_base=self.fit_var.get())
+        from .character import design
+        return design.print_options(self.lab.doc.character)
+
+    def png_dialog(self):
+        path = filedialog.asksaveasfilename(parent=self, defaultextension=".png",
+                                           filetypes=[("PNG", "*.png")])
+        if path:
+            self.export_png(path)
+
+    def export_png(self, path):
+        if self._task is None:
+            self._start_task(self.lab.png_async(path), "image")
 
     def check_print(self) -> None:
-        """Measure printability (an idle-time job on a thread; the report appears below)."""
-        self._start_task(self.lab.export_async(None, **self._export_options()), "check")
+        if self._task is None:
+            self._start_task(self.lab.export_async(None, **self._export_options()), "check")
 
     def export_dialog(self) -> None:
         path = filedialog.asksaveasfilename(parent=self, defaultextension=".stl",
@@ -915,6 +943,9 @@ class CharacterPanel(ttk.Frame):
 
     def export(self, path, force: bool = False) -> None:
         """Write the STL on a thread; blocking findings stop it unless ``force``."""
+        if self._task is not None:
+            self._say("Finish the current export first.")
+            return
         self._export_path = path
         self._start_task(self.lab.export_async(path, force=force, **self._export_options()),
                          "export")
@@ -956,6 +987,9 @@ class CharacterPanel(ttk.Frame):
                 self._say(str(err), error=True)
                 self._write_report([(str(err), "block")])
                 self.after_idle(lambda: self.scroll.reveal(self.report))
+            return
+        if label == "image":
+            self._say(f"Saved {Path(task.value).name}")
             return
         result = task.value
         self._show_report(result)
@@ -999,6 +1033,12 @@ class CharacterPanel(ttk.Frame):
         if not self._built:
             return
         scope, what = change.scope, change.what
+        if scope in ("all", "design", "meta"):
+            self.creator.sync()
+        if what == "build":
+            self._sync_body()
+        if (what == "add" or (scope == "selection" and change.spec_id)) and "Parts" in self.creator._visible:
+            self.creator.show("Parts")
         structural = what in ("add", "remove", "duplicate", "side", "preset")
         if scope == "selection":
             self._refresh_list()
@@ -1042,6 +1082,7 @@ class CharacterPanel(ttk.Frame):
             self._syncing = False
 
     def _sync_body(self) -> None:
+        self.creator.sync_face()
         doc = self.lab.doc
         for (kind, key), row in self.body_rows.items():
             if kind == "macro":
@@ -1086,6 +1127,15 @@ class CharacterPanel(ttk.Frame):
         if not self._active or self.lab is None:
             return
         self.lab.tick()
+        if not self.lab.placing:
+            from .character.design import needs_model
+            busy = not self.lab.scheduler.idle and needs_model(self.lab.doc.character)
+            if busy and not self.view.banner:
+                self.view.banner = "Building preview…"
+                self.view.refresh_overlay()
+            elif not busy and self.view.banner == "Building preview…":
+                self.view.banner = ""
+                self.view.refresh_overlay()
         drain_deferred()
         if self._task is not None:
             self._poll_task()

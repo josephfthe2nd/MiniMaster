@@ -21,10 +21,9 @@ and a portrait crop. Keep the original character intact throughout.
    underside, attachment to the plinth and any intersected garment layers.
    Changing the output alone should leave the full figure export unchanged.
 
-This is a proposal for a small study. The current [Character tab](character_tab.md)
-saves a realistic body and appendages. The tunic, [dragon bust](species_study.md)
-and [centaur](centaur_study.md) are separate experiments. Sharing a camera
-across those windows would not by itself give them a common editable character.
+The [character creator](character_creator.md) now implements this experiment.
+The tunic, [dragon bust](species_study.md) and [centaur](centaur_study.md)
+keep their own geometry builders and share one character document.
 
 ## What I tried and what I would borrow
 

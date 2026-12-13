@@ -2,7 +2,7 @@
 
 These static busts share one adult MakeHuman shoulder reference. The reptilian,
 aquatic and lynx studies reshape the same face. The dragon has a new skull and
-neck. The character builder, saved documents and existing scatter items are unchanged.
+neck. The [character creator](character_creator.md) now includes these busts.
 
 ![The four studies rendered in neutral clay.](images/species_busts.jpg)
 
@@ -66,7 +66,7 @@ test in `tests/test_dragon_eye.py` checks both sides on the reopened STL.
 ![Matching sections through the exported meshes.](images/species_eye_section.png)
 
 Changing the eye surface also changes the number of vertices available for
-sampling scales. To preserve the rest of the sculpt, `tools/dragon_scales.csv`
+sampling scales. To preserve the rest of the sculpt, `minimaster/character/studies/dragon_scales.csv`
 records the original 596 scale centres on one half of the head and shoulders,
 including the midline. The builder reflects the centres off the midline to
 cover the other side. The reptilian study still places its scales procedurally.

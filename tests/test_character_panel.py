@@ -124,6 +124,9 @@ class TestImageView:
         v.show_frame(half)
         assert (v._photo.width(), v._photo.height()) == (300, 200)      # upscaled to the pane
         assert "draft" in [v.itemcget(i, "text") for i in v.find_withtag("badge")]
+        # A late resize must grow the Tcl image as well as the drawing canvas.
+        v.show_frame(L.Frame(3, "final", np.zeros((277, 401, 4), np.uint8), (401, 277)))
+        assert (v._photo.width(), v._photo.height()) == (401, 277)
 
     def test_gestures_call_back_with_the_viewport_conventions(self, root):
         v = self._view(root)
@@ -301,10 +304,10 @@ class TestStudio:
         app.update()
         panel.add(kind="tail")
         assert [s.id for s in panel.lab.doc.specs] == ["tail-1"]
-        app.event_generate("<Control-z>")                      # the key goes to the character
+        key(app, "<Control-z>")                                # the key goes to the character
         app.update()
         assert panel.lab.doc.specs == [] and len(app.scene.shapes) == n + 1
-        app.event_generate("<Control-y>")
+        key(app, "<Control-y>")
         app.update()
         assert [s.id for s in panel.lab.doc.specs] == ["tail-1"]
         app.notebook.select(0)
@@ -352,7 +355,7 @@ class TestStudio:
         panel.add(kind="tail")
         panel.place_btn.invoke()
         assert panel.lab.placing == "tail-1" and panel.view.cget("cursor") == "crosshair"
-        app.event_generate("<Escape>")
+        key(app, "<Escape>")
         app.update()
         assert panel.lab.placing is None and not panel._placement_var.get()
 
@@ -794,6 +797,36 @@ def test_a_sequence_through_the_panel_equals_the_headless_core(panel, tmp_path):
     assert a["appendages"][0]["params"]["span"] == 12.0
     assert a["appendages"][0]["controls"] == {"*": {"fold": 0.3}}
     assert "length" not in a["appendages"][1]["params"]
+
+
+@needs_assets
+def test_creator_switches_and_file_round_trip(panel, tmp_path):
+    controls, doc = panel.creator, panel.lab.doc
+    controls.show("Outfit")
+    doc.set_cut("Short")
+    controls.edit(fabric="Wine", size="75 mm", base=False)
+    controls.sliders["cut.neck"]._apply(.57)
+    controls.bust.invoke()
+    controls.show("Face")
+    controls.face_group("Chin & jaw")
+    controls.face_rows["chin.chin_width"][0]._apply(.36)
+    controls.choose_form("Dragon")
+    doc.set_dragon("Ram")
+    assert controls.active == "Dragon" and controls.choices["dragon.horn"].get() == "ram"
+    path = panel.save(tmp_path/"unified.mmchar")
+    doc.new()
+    assert panel.load(path)
+    assert controls.form.get() == "Dragon" and controls.sliders["dragon.jaw"].value == .92
+    controls.choose_form("Human")
+    assert controls.sliders["cut.neck"].value == .57
+    assert controls.face_rows["chin.chin_width"][0].value == .36
+    assert controls.checks["clothes"].get() and controls.choices["fabric"].get() == "Wine"
+    assert panel._export_options()["height"] == 75 and not panel._export_options()["with_base"]
+    assert doc.character.creator["bust"]
+    controls.figure.invoke()
+    assert not doc.character.creator["bust"]
+    panel.undo()
+    assert doc.character.creator["bust"]
 
 
 # -- life cycle ------------------------------------------------------------------------------

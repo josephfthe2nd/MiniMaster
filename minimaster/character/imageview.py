@@ -122,7 +122,9 @@ class ImageView(tk.Canvas):
         if self._photo is None:
             self._photo = tk.PhotoImage(width=w, height=h)
             self._item = self.create_image(0, 0, anchor="nw", image=self._photo)
-        self._photo.configure(data=data)
+        # A PhotoImage with explicit dimensions keeps them when new pixels
+        # arrive. Resize it too, or enlarging the pane clips the new frame.
+        self._photo.configure(width=w, height=h, data=data)
         self._shown_size = (w, h)
         self.frame = frame
         self.frames_shown += 1

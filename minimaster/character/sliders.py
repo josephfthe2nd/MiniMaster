@@ -303,9 +303,9 @@ class SliderCatalog:
 
 # keys the document itself writes; anything else in a file rides along in ``Character.extra``
 _DOC_KEYS = frozenset({"format", "version", "name", "macro", "sliders", "asymmetry",
-                       "materials", "appendages", "anatomy"})
-# the newest document version this code understands (1: body only; 2: + appendages)
-DOC_VERSION = 2
+                       "materials", "appendages", "anatomy", "creator"})
+# The lowest compatible format is written. Version 3 adds the creator settings.
+DOC_VERSION = 3
 
 
 @dataclass
@@ -313,9 +313,8 @@ class Character:
     """A saved character: macro values + slider values + choices + appendages.
 
     Version 1 documents hold the body only and are written byte-for-byte as before.
-    Version 2 is written *only when appendages exist* (the lowest version that can hold
-    the document), so a body-only character stays readable by every older reader and an
-    older reader that does meet a version 2 file loads the body and ignores the rest.
+    Version 2 adds appendages. Version 3 adds the form, outfit, dragon controls
+    and print choices when any creator settings have been saved.
     Nothing this version does not understand is ever dropped: unknown top-level keys
     land in :attr:`extra` and unknown kinds / parameters / controls stay in their
     :class:`~minimaster.character.appendage_spec.AppendageSpec`; both are written back.
@@ -335,11 +334,12 @@ class Character:
     anatomy: dict = field(default_factory=lambda: {"enabled": True, "cap": 1.0})
     extra: dict = field(default_factory=dict)           # unknown top-level keys, kept
     file_version: int = field(default=0, repr=False, compare=False)
+    creator: dict = field(default_factory=dict)
 
     def to_dict(self) -> dict:
         # lowest version that can hold the document -- but never DOWNGRADE a file written
         # by a newer version, whose unknown parts we preserve and must not relabel
-        version = DOC_VERSION if self.appendages else 1
+        version = 3 if self.creator else (2 if self.appendages else 1)
         version = max(version, self.file_version if self.file_version > DOC_VERSION else 0)
         d = {"format": "minimaster-character", "version": version,
              "name": self.name, "macro": dict(self.macro),
@@ -348,7 +348,10 @@ class Character:
              "materials": dict(self.materials)}
         if self.appendages:
             d["appendages"] = [a.to_dict() for a in self.appendages]
+        if self.appendages or self.creator:
             d["anatomy"] = copy.deepcopy(self.anatomy)
+        if self.creator:
+            d["creator"] = copy.deepcopy(self.creator)
         for k, v in self.extra.items():
             d.setdefault(k, copy.deepcopy(v))
         return d
@@ -371,6 +374,10 @@ class Character:
             c.appendages.append(spec)
         if isinstance(d.get("anatomy"), dict):
             c.anatomy.update(d["anatomy"])
+        if "creator" in d:
+            from .design import validate
+            validate(d["creator"])
+            c.creator = copy.deepcopy(d["creator"])
         c.extra = {k: copy.deepcopy(v) for k, v in d.items() if k not in _DOC_KEYS}
         version = d.get("version", 1)
         c.file_version = version if isinstance(version, int) else 0

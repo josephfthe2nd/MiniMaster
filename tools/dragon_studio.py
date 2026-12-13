@@ -9,15 +9,10 @@ from study_window import DARK, StudyWindow
 from species_study import CUT, MM, bust, export_bust
 from dragon_head import CRESTS, HORNS, dragon
 from scale_relief import DragonStyle, SCALE_TYPES, dragon_layers
+from minimaster.character.design import DRAGONS as PRESETS
 from minimaster.character import portrait as po, shading as sh
 
 
-# Horn, crest, scales, spacing, muzzle length, jaw width and brow projection.
-PRESETS = {
-    "Original": ("swept", "spines", "shield", 1., 0., 0., 0.),
-    "Ram": ("ram", "low", "pebble", .84, -.74, .92, .73),
-    "Crown": ("crown", "sail", "keel", 1.17, .84, -.66, -.42),
-}
 VIEWS = {"Front": (0, 4), "Angle": (42, 7), "Side": (90, 5), "Back": (146, 10), "Face": (47, 8)}
 
 

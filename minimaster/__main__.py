@@ -51,6 +51,8 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command")
 
     sub.add_parser("gui", help="launch the studio (default)")
+    create = sub.add_parser("creator", help="open the unified character editor")
+    create.add_argument("file", nargs="?", help="a .mmchar character to open")
 
     sub.add_parser("templates", help="list starter templates")
 
@@ -155,6 +157,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_char.add_argument("--list-sliders", nargs="?", const="", metavar="FILTER",
                         help="list the slider catalog and exit")
     p_char.add_argument("--character", help="load a .mmchar file")
+    from .character import design
+    p_char.add_argument("--form", choices=design.FORMS, help="character or species study")
+    p_char.add_argument("--outfit", choices=["off", *design.CUTS], help="apply a tunic preset")
+    p_char.add_argument("--fabric", choices=design.FABRICS, help="tunic preview finish")
+    p_char.add_argument("--bust", action=argparse.BooleanOptionalAction,
+                        help="derive a printable bust or restore the whole figure")
+    p_char.add_argument("--dragon-preset", choices=design.DRAGONS)
     p_char.add_argument("--save-character", help="write the .mmchar file")
     p_char.add_argument("--randomize-face", type=int, metavar="SEED",
                         help="plausible random facial variation")
@@ -249,6 +258,11 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     command = args.command or "gui"
+
+    if command == "creator":
+        from .creator_app import run
+        run(args.file)
+        return 0
 
     if command == "gui":
         from .app import run_app  # tkinter imported only when actually needed
@@ -468,7 +482,11 @@ def main(argv: list[str] | None = None) -> int:
             print(f"\n{len(shown)} of {len(catalog)} sliders")
             return 0
 
-        doc = Character.load(args.character) if args.character else Character()
+        try:
+            doc = Character.load(args.character) if args.character else Character()
+        except (OSError, ValueError, TypeError) as exc:
+            print(f"error: cannot open character: {exc}", file=sys.stderr)
+            return 2
         if not args.character:
             doc.macro.update(
                 gender=args.gender, age=args.age, muscle=args.muscle,
@@ -527,6 +545,50 @@ def main(argv: list[str] | None = None) -> int:
                 doc.anatomy["collar"] = "shell"
             elif args.collar:
                 doc.anatomy.pop("collar", None)
+        if doc.creator or any(v is not None for v in
+                              (args.form, args.outfit, args.fabric, args.bust, args.dragon_preset)):
+            from .character import design, lab
+            editor = lab.Lab(lab.Resources(base, lib), doc, threaded=False, levels=args.subdivide)
+            try:
+                if args.layers or args.morph:
+                    raise ValueError("Raw morph targets and anatomy layers require the original body view.")
+                changes = {k: getattr(args, k) for k in ("form", "bust", "fabric") if getattr(args, k) is not None}
+                if args.outfit is not None:
+                    changes["clothes"] = args.outfit != "off"
+                    if changes["clothes"]:
+                        changes["cut"] = design.CUTS[args.outfit]
+                if args.dragon_preset:
+                    changes["form"] = "dragon"
+                    changes["dragon"] = dict(design.DRAGON,
+                        **dict(zip(design.DRAGON_KEYS, design.DRAGONS[args.dragon_preset])))
+                doc.creator = design.update(doc.creator, **changes)
+                if args.save_character:
+                    doc.save(args.save_character)
+                out = Path(args.output)
+                if out.suffix.lower() == ".png":
+                    editor.view.azimuth, editor.view.elevation = args.azimuth, args.elevation
+                    if args.face:
+                        editor.portrait(refresh=False)
+                    else:
+                        editor.frame_content(refresh=False)
+                    frame = editor.engine.render_final(doc, editor.view, tuple(args.res),
+                                                       levels=editor.final_levels())
+                    portrait.write_png(out, frame.image)
+                else:
+                    report = editor.export_stl(out, size=args.size, height=args.height,
+                                               with_base=False if args.no_base else None,
+                                               fit_base=True if args.fit_base else None, force=args.force)
+                    print(report.as_text())
+                print(f"wrote {out}")
+                return 0
+            except lab.ExportBlocked as exc:
+                print(exc.result.as_text(), file=sys.stderr)
+                return 2
+            except (ValueError, RuntimeError, OSError) as exc:
+                print(f"error: {exc}", file=sys.stderr)
+                return 2
+            finally:
+                editor.close()
         if args.save_character:
             doc.save(args.save_character)
             print(f"wrote {args.save_character}")

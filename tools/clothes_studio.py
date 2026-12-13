@@ -6,15 +6,14 @@ import tkinter as tk
 
 import numpy as np
 
-from clothes_study import (BELT_HALF, BUCKLE_SCALE, BUILDS, CUFF_WIDTH, CUTS,
-                           HEM_ROWS, NECK_ROWS, Fitting, Tunic, mounting_plate, export_figure)
+from clothes_study import BUILDS, CUTS, Fitting, Tunic, export_figure, materials
 from study_window import DARK, StudyWindow
+from minimaster.character.design import FABRICS
 from minimaster.character import portrait as po, shading as sh
 
 
 VIEWS = {"Front": (0, 4), "Angle": (32, 6), "Side": (87, 5), "Back": (154, 7),
          "Detail": (12, 6), "Full": (18, 5)}
-FABRICS = {"Clay": "#aa9c8a", "Pine": "#367975", "Wine": "#95384b"}
 
 
 @lru_cache(maxsize=1)
@@ -26,45 +25,6 @@ def fitting(build):
 def model(build, cut):
     fit = fitting(build)
     return fit.millimetres(fit.dressed(cut))
-
-
-def materials(fit, cut, name, vertices):
-    """Return the cloth, binding, leather, brass and cord regions of each piece."""
-    ids = np.zeros(len(vertices), dtype=int)
-    if name == "Tunic":
-        x, y, z = vertices.T
-        a = np.arctan2(x, z)
-        if cut.braid:
-            # The loft closes with two return rings at each opening, then
-            # appends two cap centres. Follow its rows even over the shoulder.
-            rows = ids[:-2].reshape(-1, len(fit.axis))
-            rows[:HEM_ROWS+2] = 1
-            rows[-NECK_ROWS-1:] = 1
-        if cut.belt:
-            v = y-fit.belt_line(a)
-            ids[abs(v) <= BELT_HALF+1.e-6] = 2
-            ids[mounting_plate(a*BUCKLE_SCALE, v) > .042] = 3
-    elif name == "Belt":
-        x, y, z = vertices.T
-        a = np.arctan2(x, z)
-        ids.fill(2)
-        ids[mounting_plate(a*BUCKLE_SCALE, y-fit.belt_line(a)) > .042] = 3
-    elif name in ("Pin", "Buckle"):
-        ids.fill(3)
-    elif name == "Strap end":
-        ids.fill(2)
-    elif name.startswith("Lace "):
-        ids.fill(4)
-    elif cut.braid:
-        # Measure along the same shoulder-to-elbow line as the sleeve loft.
-        shoulder = fit.joints["l-shoulder"]
-        arm = fit.joints["l-elbow"]-shoulder
-        mirrored = vertices.copy()
-        mirrored[:, 0] = abs(mirrored[:, 0])
-        length = np.linalg.norm(arm)
-        cuff = length*(.37+.41*cut.sleeve)-(mirrored-shoulder) @ (arm/length)
-        ids[cuff < CUFF_WIDTH] = 1
-    return ids
 
 
 def dyed_parts(fit, cut, colour):

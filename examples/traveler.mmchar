@@ -1,0 +1,35 @@
+{
+  "anatomy": {
+    "cap": 1.0,
+    "enabled": true
+  },
+  "asymmetry": {},
+  "creator": {
+    "base": false,
+    "clothes": true,
+    "fabric": "Pine",
+    "size": "75 mm"
+  },
+  "format": "minimaster-character",
+  "macro": {
+    "african": 0.0,
+    "age": 0.5,
+    "asian": 0.0,
+    "caucasian": 1.0,
+    "gender": 1.0,
+    "height": 0.5,
+    "muscle": 0.74,
+    "weight": 0.5
+  },
+  "materials": {
+    "eye_color": "#5b7c8d",
+    "skin": "SKIN"
+  },
+  "name": "Traveler",
+  "sliders": {
+    "cheek.cheek_bones": 0.69,
+    "chin.chin_width": 0.28,
+    "nose.nose_curve": -0.54
+  },
+  "version": 3
+}

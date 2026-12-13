@@ -16,12 +16,14 @@ minimaster = "minimaster.__main__:main"
 
 [project.optional-dependencies]
 dev = ["pytest>=7"]
+creator = ["scipy>=1.10", "manifold3d==3.5.1"]
 
 [tool.setuptools.packages.find]
 include = ["minimaster*"]
 
 [tool.setuptools.package-data]
 minimaster = ["templates/*.mmp", "parts/*.mmpart", "parts/*.png"]
+"minimaster.character.studies" = ["dragon_scales.csv"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

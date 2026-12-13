@@ -51,6 +51,7 @@ import numpy as np
 
 from ..scene import UndoStack
 from . import raster as R
+from . import design
 from .appendage_spec import SIDES, AppendageSpec, next_id
 from .sliders import Character
 
@@ -626,6 +627,38 @@ class LabDocument:
 
     # -- the body ----------------------------------------------------------------------------
 
+    def set_design(self, **values):
+        """Update one group of creator options as a single undo step."""
+        try:
+            options = design.update(self.character.creator, **values)
+        except ValueError as exc:
+            raise LabError(str(exc)) from None
+        keys = tuple((key, tuple(value) if isinstance(value, dict) else None)
+                     for key, value in values.items())
+        scope = "meta" if values.keys() <= {"base", "fit_base", "size"} else "design"
+        return self._edit(Change(scope, what="creator"),
+                          lambda: setattr(self.character, "creator", options),
+                          ("creator", keys) if len(keys) == 1 and keys[0][1] and len(keys[0][1]) == 1 else None)
+
+    def set_build(self, name):
+        """A body preset leaves the face, clothes, attachments and poses intact."""
+        if name not in design.BUILDS:
+            raise LabError(f"Unknown build {name!r}")
+        gender, muscle, weight = design.BUILDS[name]
+        return self._edit(Change("body", what="build"),
+                          lambda: self.character.macro.update(gender=gender, muscle=muscle, weight=weight))
+
+    def set_cut(self, name):
+        if name not in design.CUTS:
+            raise LabError(f"Unknown cut {name!r}")
+        return self.set_design(clothes=True, cut=design.CUTS[name])
+
+    def set_dragon(self, name):
+        if name not in design.DRAGONS:
+            raise LabError(f"Unknown dragon {name!r}")
+        return self.set_design(form="dragon", dragon=dict(design.DRAGON,
+                               **dict(zip(design.DRAGON_KEYS, design.DRAGONS[name]))))
+
     def set_macro(self, key: str, value, clamp: bool = False) -> float:
         """A body macro slider (gender, age, muscle, weight, height, african, asian, caucasian)
         in 0..1."""
@@ -1136,6 +1169,7 @@ class Engine:
         self._shaped = Cache(6)                 # (body key, junction digest) -> BodyState (skin moulded)
         self._collars = Cache(16)               # (shaped body key, spec key, controls, levels) -> [(name, Mesh, material)]
         self._welded = Cache(6)                 # (shaped body key, levels, every root's spec + pose) -> welded body Mesh
+        self._models = Cache(2)                 # most recent full figure and bust
         self._last_draft: dict = {}             # spec key -> (BodyState, Built): for the re-place
         self._lock = threading.Lock()
 
@@ -1517,6 +1551,8 @@ class Engine:
 
     def floor_z(self, character: Character) -> float:
         """The z of the soles in the Z-up frame (the grid stands there)."""
+        if character.creator.get("bust") or design.reference(character):
+            return float(self.frame_bounds(character)[0][2])
         body = self.body_state(character)
         return float(self.resources.base.body_cage(body.verts)[0][:, 1].min())
 
@@ -1530,9 +1566,71 @@ class Engine:
 
         return self._shells.get_or_build((body.key, eye_color, levels), build)
 
+    def _model_key(self, character):
+        data = character.to_dict()
+        # Omitted defaults and explicitly restored defaults describe the
+        # same model. Switching back from a bust can reuse the original.
+        cfg = data["creator"] = design.settings(character)
+        for key in ("base", "size", "fit_base", "fabric"):
+            cfg.pop(key, None)
+        data.pop("name", None)
+        if not design.reference(character):
+            cfg.pop("dragon", None)
+            if not cfg.get("clothes"):
+                cfg.pop("cut", None)
+        else:
+            data.pop("appendages", None)
+            cfg.pop("cut", None)
+            cfg.pop("clothes", None)
+        return _digest(data)
+
+    def _model(self, character, check=None):
+        """Build the print body and its small orbit proxy on a worker."""
+        def build():
+            try:
+                from . import creator
+            except ImportError as exc:
+                raise LabError("Detailed forms need the creator extra. Run python -m pip install "
+                               f"-e .[creator] ({exc})") from exc
+            from .draft import ClusterProxy
+            from .portrait import Shell
+            if design.reference(character):
+                result = creator.reference(self, character, check)
+            else:
+                body = self.body_state(character)
+                pairs = [(s, self.built(s, body, False)) for s in self.buildable(character)]
+                pairs = self._visible(character, pairs)
+                shaped = self.shaped_state(character, body, [(s, b, False, False) for s, b in pairs])
+                surface = self.body_shells(shaped, "#5b7c8d", 1)[0].mesh
+                skin = self.welded_body(character, shaped, pairs, 1, surface)
+                result = creator.human(self, character, shaped, skin, check)
+            m = result.mesh
+            cell = max(.045, np.ptp(m.vertices, axis=0).max()/94.)
+            proxy = ClusterProxy.by_cell(m.vertices, m.faces, cell)
+            self.stats["creator"] += 1
+            return result, Shell(proxy.mesh(), creator.CLAY)
+
+        return self._models.get_or_build(self._model_key(character), build)[0]
+
+    def _visible(self, character, pairs):
+        if design.reference(character):
+            return []
+        if not character.creator.get("bust"):
+            return pairs
+        from .appendages import joint_position
+        neck = joint_position(self.resources.base, "neck", self.body_state(character).verts)[1]
+        return [(s, b) for s, b in pairs if b.placed and all(p.anchor[1] >= neck for p in b.placed)]
+
     def final_scene(self, character: Character, check=None, levels: int = 0) -> Scene:
         """Full-detail body (eyes included) + the full appendages, posed, with their root collars."""
         from .portrait import MH_TO_Z_UP, Shell
+        model = self._model(character, check) if design.needs_model(character) else None
+        if model is not None:
+            core = model.shell(character.creator.get("fabric", "Clay"),
+                               character.materials.get("eye_color", "#5b7c8d"))
+            if design.reference(character):
+                return _scene([core], [(None, "")], [])
+            levels = 1
         body = self.body_state(character)
         eye = str(character.materials.get("eye_color", "#5b7c8d"))
         notes: list = []
@@ -1541,6 +1639,8 @@ class Engine:
             if check:
                 check()
             builts.append((spec, self.built(spec, body, False)))
+        if model is not None:
+            builts = self._visible(character, builts)
         # the skin moulded around the roots; the appendages were placed on ``body.verts``
         shaped = self.shaped_state(
             character, body, [(s_, b_, False, False) for s_, b_ in builts])
@@ -1550,6 +1650,9 @@ class Engine:
             welded = self.welded_body(character, shaped, builts, levels, b0.mesh, notes)
             if welded is not b0.mesh:
                 shells[0] = Shell(welded, b0.material, b0.ao, b0.ao_strength, b0.base_colors)
+        skin = shells[0].mesh
+        if model is not None:
+            shells = [core]
         owners = [(None, "")] * len(shells)
         for spec, built in builts:
             notes += built.notes
@@ -1568,7 +1671,7 @@ class Engine:
                     p.kind.collar_profile(p) is not None for _, b in builts for p in b.placed):
                 notes.append("the root collar needs a subdivided body (levels 1 or 2); it is not drawn at level 0")
             for spec, placed, _, cmesh, cmat in self.collars(character, shaped, builts, levels,
-                                                             shells[0].mesh, notes):
+                                                             skin, notes):
                 shells.append(Shell(cmesh.transform(MH_TO_Z_UP), cmat))
                 owners.append((spec.id, placed.side))
         self.stats["final_scene"] += 1
@@ -1577,10 +1680,20 @@ class Engine:
     # -- pictures ----------------------------------------------------------------------------
 
     def render_draft(self, character: Character, view: ViewState, size, *, gen: int = 0,
-                     scale: int = 1, mode: str = "exact", edited: str | None = None) -> Frame:
+                     scale: int = 1, mode: str = "exact", edited: str | None = None) -> Frame | None:
         from .draft import render_draft as draw_draft
         t0 = time.perf_counter()
-        scene = self.draft_scene(character, mode, edited)
+        if design.needs_model(character):
+            ready = self._models.peek(self._model_key(character))
+            if ready is None:
+                return None
+            if design.reference(character) or character.creator.get("bust"):
+                scene = _scene([ready[1]], [(None,"")], [])
+            else:
+                scene = self.draft_scene(character, mode, edited)
+                scene.shells[0] = ready[1]
+        else:
+            scene = self.draft_scene(character, mode, edited)
         w, h = size
         rs = (max(1, -(-w // scale)), max(1, -(-h // scale)))
         modes = ["smooth"] + ["flat"] * (len(scene.shells) - 1)
@@ -1603,6 +1716,11 @@ class Engine:
 
     def frame_bounds(self, character: Character):
         """``(lo, hi)`` of the draft scene: what the camera frames."""
+        if design.reference(character) or character.creator.get("bust"):
+            ready = self._models.peek(self._model_key(character))
+            if ready is not None:
+                return ready[0].mesh.bounds
+            return design.bounds(self, character)
         s = self.draft_scene(character)
         return s.lo, s.hi
 
@@ -1649,9 +1767,9 @@ class Engine:
 
     # -- export ------------------------------------------------------------------------------
 
-    def export(self, character: Character, path=None, *, size: str | None = "medium",
-               height: float | None = None, with_base: bool = True, levels: int = 0,
-               fit_base: bool = False, force: bool = False, check=None) -> ExportResult:
+    def export(self, character: Character, path=None, *, size: str | None = None,
+               height: float | None = None, with_base: bool | None = None, levels: int = 0,
+               fit_base: bool | None = None, force: bool = False, check=None) -> ExportResult:
         """The STL of the character with its appendages, the same assembly the
         ``minimaster character -o x.stl`` command performs, plus the printability report.
 
@@ -1660,22 +1778,40 @@ class Engine:
         from . import print_report, printprep
         from .portrait import MH_TO_Z_UP  # noqa: F401
         t0 = time.perf_counter()
+        options = design.print_options(character)
+        if size is None and height is None:
+            size, height = options["size"], options["height"]
+        if with_base is None:
+            with_base = options["with_base"]
+        if fit_base is None:
+            fit_base = options["fit_base"]
+        if design.is_bust(character):
+            with_base = False
+        model = self._model(character, check) if design.needs_model(character) else None
+        if model is not None:
+            levels = 1
         res = self.resources
         body = self.body_state(character)
         verts = body.verts
-        builts = [(spec, self.built(spec, body, False)) for spec in self.buildable(character)]
+        builts = [] if design.reference(character) else [
+            (spec, self.built(spec, body, False)) for spec in self.buildable(character)]
+        if model is not None:
+            builts = self._visible(character, builts)
         # the STL is the skin moulded around the roots (the appendages were placed on ``verts``)
         shaped = self.shaped_state(
             character, body, [(s_, b_, False, False) for s_, b_ in builts])
         shells = printprep.character_print_shells(res.base, shaped.verts, levels=levels)
         if builts:
             shells[0] = (shells[0][0], self.welded_body(character, shaped, builts, levels, shells[0][1]))
+        skin = shells[0][1]
+        if model is not None:
+            shells = [("body", model.mesh)]
         figure = list(shells)
         app_shells = []
         collars: dict = {}
         if builts:
             for _, placed, cname, cmesh, _ in self.collars(character, shaped, builts, levels,
-                                                           shells[0][1]):
+                                                           skin):
                 collars.setdefault(placed.name, []).append((cname, cmesh))
         for spec, built in builts:
             for placed in built.placed:
@@ -1694,6 +1830,14 @@ class Engine:
                 fit_base=bool(app_shells) and fit_base)
         except printprep.PrintError as exc:
             raise LabError(f"cannot print this character: {exc}") from None
+        if model is not None:
+            rep.notes.append("The detailed mesh is closed. Fine surface detail has no thickness guarantee.")
+            if design.reference(character):
+                rep.notes.append("This form uses its own body. Human clothes and appendages remain saved.")
+            elif design.is_bust(character):
+                rep.notes.append("The bust includes its plinth and only head attachments.")
+            elif app_shells:
+                rep.notes.append("Check where clothes meet appendages. No openings are cut in the garment.")
         prep = None
         report_text = ""
         blocked = False
@@ -1702,7 +1846,7 @@ class Engine:
                                                  reference=printprep.FIGURE_SHELLS)
             prep = print_report.appendage_report(
                 app_shells, res.base, verts, mm_per_unit, levels=levels, figure_shells=figure,
-                assembly=rep, cache=self.report_cache, body_verts=shaped.verts, body=figure[0][1],
+                assembly=rep, cache=self.report_cache, body_verts=shaped.verts, body=skin,
                 fused=[p.name for _, built in builts for p in built.placed if p.kind.fused])
             report_text = prep.as_text()
             blocked = bool(prep.blocking)
@@ -1712,8 +1856,12 @@ class Engine:
             if blocked and not force:
                 result.seconds = time.perf_counter() - t0
                 raise ExportBlocked(result)
-            from ..core.stl import write_stl
-            write_stl(mesh, path, name="character")
+            if model is not None and not app_shells and not with_base:
+                from .studies.clothes_study import export_figure
+                export_figure(mesh, path)
+            else:
+                from ..core.stl import write_stl
+                write_stl(mesh, path, name="character")
             result.written = True
         result.seconds = time.perf_counter() - t0
         return result
@@ -1799,7 +1947,10 @@ class _FinalWorker:
             self._cancel_locked()
             self._cond.notify()
         if self._thread is not None:
-            self._thread.join(timeout=5)
+            # A detailed mesh operation may take longer than the old five
+            # second timeout. Do not leave a worker holding the last references
+            # to a discarded view while a new Tcl interpreter is starting.
+            self._thread.join()
 
     def _loop(self) -> None:
         while True:
@@ -1996,6 +2147,7 @@ class Lab:
         self.resources = resources or Resources.shared()
         self.engine = Engine(self.resources)
         self.doc = LabDocument(self.resources, character, clock=clock, engine=self.engine)
+        self._format = self.doc.character.creator.get("form", "human"), design.is_bust(self.doc.character)
         self.view = ViewState()
         self.size = (int(size[0]), int(size[1]))
         self.levels = levels               # the final render's and the export's subdivision; None: final_levels()
@@ -2079,10 +2231,15 @@ class Lab:
                 self.doc.character.spec(self.placing) is None
                 or (change.scope == "selection" and change.spec_id != self.placing)):
             self.placing = None                     # armed for something gone or deselected
-        if change.scope == "all" and change.what in ("load", "new"):
+        ch = self.doc.character
+        format_key = ch.creator.get("form", "human"), design.is_bust(ch)
+        if format_key != self._format or change.what in ("load", "new"):
+            self._format = format_key
+            self.placing = None
+            self.view.azimuth, self.view.elevation = 25., 6.
             self.frame_content(refresh=False)
         if change.renders:
-            if change.what == "add" and self.auto_reveal:
+            if change.what == "add" and self.auto_reveal and not (design.reference(ch) or design.is_bust(ch)):
                 self._reveal(change.spec_id)
             self.refresh(change)
         if self.on_change is not None:
@@ -2136,6 +2293,26 @@ class Lab:
         if refresh:
             self.refresh(Change("view"))
 
+    def portrait(self, refresh=True):
+        """Crop the camera, never the geometry or the document."""
+        ch = self.doc.character
+        form = ch.creator.get("form", "human")
+        if form == "human":
+            from .appendages import joint_position
+            v = self.engine.body_state(ch).verts
+            at = joint_position(self.resources.base, "head", v)
+            top = self.resources.base.body_cage(v)[0][:,1].max()
+            self.view.center = (0., -float(at[2]), float(at[1]+.12*(top-at[1])))
+            self.view.radius = max(1., float(top-at[1])*1.38)
+        elif form == "centaur":
+            self.view.center, self.view.radius = (0., -2.2, 22.25), 2.39
+        elif form == "dragon":
+            self.view.center, self.view.radius = (0., -.58, 8.54), 3.34
+        else:
+            self.view.center, self.view.radius = (0., -.38, 8.05), 2.24
+        if refresh:
+            self.refresh(Change("view"))
+
     # -- picking and placing -----------------------------------------------------------------
 
     def pick(self, x: float, y: float, body_only: bool = False):
@@ -2151,6 +2328,8 @@ class Lab:
     def click(self, x: float, y: float) -> str:
         """A click on the image: places the armed appendage on the body quad under the pointer,
         else selects the appendage under it (or nothing). Returns a message for the status bar."""
+        if design.reference(self.doc.character) or design.is_bust(self.doc.character):
+            return "Switch to the full human figure for body placement."
         if self.placing is not None:
             pick = self.pick(x, y, body_only=True)
             if pick is None:
@@ -2171,6 +2350,8 @@ class Lab:
         """``[(label, world point Z-up, selected)]`` anchor markers of the appendages. Read off
         the body quads the appendages are bound to: nothing is built to draw them."""
         from .portrait import MH_TO_Z_UP
+        if design.reference(self.doc.character) or design.is_bust(self.doc.character):
+            return []
         body = self.engine.body_state(self.doc.character)
         out = []
         for spec in self.engine.buildable(self.doc.character):
@@ -2188,6 +2369,19 @@ class Lab:
         levels = kw.pop("levels", None)
         levels = self.final_levels() if levels is None else levels
         return self.engine.export(self.doc.character, path, levels=levels, **kw)
+
+    def png_async(self, path):
+        """Render the current camera at full detail from a frozen document."""
+        from ..render import write_png
+        frozen = Character.from_dict(json.loads(self.doc.snapshot()))
+        view, size = self.view.copy(), self.size
+
+        def save():
+            frame = self.engine.render_final(frozen, view, size, levels=self.final_levels(frozen))
+            write_png(path, frame.image)
+            return path
+
+        return BackgroundTask(save)
 
     def export_async(self, path=None, **kw) -> BackgroundTask:
         """:meth:`export_stl` on a thread (an angel's report takes seconds), on a frozen copy of

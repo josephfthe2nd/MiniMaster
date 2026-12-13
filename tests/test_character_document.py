@@ -225,11 +225,11 @@ def test_extra_keys_cannot_override_the_documents_own_keys():
 
 
 def test_a_newer_version_is_not_relabelled_and_warns():
-    doc = {"format": "minimaster-character", "version": 3, "name": "n", "newthing": {"k": 1}}
-    with pytest.warns(UserWarning, match="version 3"):
+    doc = {"format": "minimaster-character", "version": 4, "name": "n", "newthing": {"k": 1}}
+    with pytest.warns(UserWarning, match="version 4"):
         c = Character.from_dict(doc)
     out = c.to_dict()
-    assert out["version"] == 3 and out["newthing"] == {"k": 1}
+    assert out["version"] == 4 and out["newthing"] == {"k": 1}
 
 
 def test_a_v1_file_with_unknown_top_level_keys_keeps_them():

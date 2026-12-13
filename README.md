@@ -20,10 +20,28 @@ figure is articulated by its bones, so posing never breaks the mesh:
 
 ![poses](docs/gallery/poses.png)
 
+## Character creator
+
+The [character creator](docs/character_creator.md) brings body and face editing,
+the fitted tunic, appendages and species studies into one saved character.
+Switch between a full human, a shoulder bust on a plinth and a portrait.
+
+![Three views of a saved traveler.](docs/images/creator_views.jpg)
+
+```bash
+python -m pip install -e ".[creator]"
+python tools/fetch_makehuman_assets.py
+python -m minimaster creator examples/sky_courier.mmchar
+```
+
+On Windows, open `MiniMaster-Creator.cmd` after setup. The main studio's
+Character tab uses the same editor.
+
 ## Install & run
 
 Requires Python ≥ 3.10 with tkinter (Linux: `apt install python3-tk`). The
-only third-party dependency is numpy.
+basic studio requires only NumPy. The optional creator package adds SciPy
+and Manifold3D for the detailed forms.
 
 ```bash
 pip install -e .
