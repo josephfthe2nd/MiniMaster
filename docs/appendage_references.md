@@ -486,6 +486,29 @@ These references informed the [four busts](species_study.md). The notes describe
 | `species/D03` | Nile crocodile side view | Derek Ramsey | CC-BY-SA-2.5 | https://commons.wikimedia.org/wiki/File:Nile_Crocodile_Side_View_2620px.jpg | The raised dorsal scutes form rows that diminish towards the sides of the trunk. |
 | `species/D04` | Steinbock | Bernd Thaller | CC-BY-SA-3.0-AT | https://commons.wikimedia.org/wiki/File:Steinbock_14962940265.jpg | The horns arc back from a broad base above the eyes. Transverse ridges stand out along the outer curve. See also `horn/A03`. |
 
+#### Dragonborn and half-dragon comparisons
+
+These links point to published D&D artwork by Wizards of the Coast. They are for
+visual comparison only and are separate from the 419 anatomy references above.
+The artwork and the comparison sheet stay outside the repository.
+
+* The [current Dragonborn group](https://www.dndbeyond.com/species/1751435-dragonborn)
+  shows several different head profiles together. The [older portrait](https://www.dndbeyond.com/species/16-dragonborn)
+  has long overlapping forms sweeping back behind the jaw.
+* In [the chromatic and gem Dragonborn illustrations](https://www.dndbeyond.com/posts/1097-explore-the-chromatic-and-gem-dragonborn-from),
+  the red figure has a strong brow that carries back into the crown. The green
+  figure has a pronounced turn where the lower jaw meets the cheek.
+* The [half-red dragon veteran](https://www.dndbeyond.com/monsters/16918-half-red-dragon-veteran)
+  looks down. Seen from above, the brow plates converge on a narrow nasal ridge.
+  The [revised half-dragon illustration](https://www.dndbeyond.com/monsters/5195068-half-dragon)
+  shows a much heavier shoulder mass and a more forward neck.
+
+Looking down at the [dragon study](species_study.md#building-the-dragon) from a
+similar angle shows that its horn span already frames the face. The largest
+differences are below the horns. The rounded muzzle stays broad to the tip and
+the mouth runs almost straight back. A narrower bridge, a more sheltered eye and
+a clearer jaw hinge are worth testing together before changing the horns.
+
 ### Skin transition around a protrusion (38)
 
 | ref | title | creator | licence | page | what it shows | numbers |
