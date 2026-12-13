@@ -151,6 +151,55 @@ class Volume:
         return mesh
 
 
+def eye_frame():
+    """The positive X socket. Its outer corner sits higher than the inner one."""
+    normal = unit(np.array([.81, 0., .59]))
+    along = unit(np.array([.59, .27, -.81]))
+    return np.array([.69, 8.304, 1.416]), along, np.cross(normal, along), normal
+
+
+def orbit(field):
+    """Cut an almond-shaped opening in the skin and seat the eye behind it."""
+    origin, along, up, normal = eye_frame()
+    d, axes = field.patch((0, 7.56, .59), (1.58, 9.13, 2.25))
+    xyz = [x-c for x, c in zip(axes, origin.astype(np.float32))]
+    u, v, w = (sum(x*c for x, c in zip(xyz, axis.astype(np.float32)))
+               for axis in (along, up, normal))
+
+    # Lay the socket into the bony shelf beneath the horn. Both lids are
+    # edges of this skin and meet at the inner and outer corners.
+    s = u/.292
+    gap = 1-s*s
+    top = .119*gap*(1+.21*s)-.011
+    bottom = -.117*gap*(1-.11*s)-.011
+    rim = smooth((1.08-abs(s))/.52)
+    pad = .109 + .09*u - .396*u*u
+    brow = .117*np.exp(-((v-.222+.041*u)/.12)**2)
+    upper_lid = .025*np.exp(-((v-top-.027)/.041)**2)
+    lower_lid = .066*np.exp(-((v-bottom+.018)/.052)**2)
+    wall = pad + brow + rim*(upper_lid+lower_lid)
+    skin = merge(d, w-wall, .048)
+    skin += rim*(.024*np.exp(-((v-top-.074)/.029)**2)
+                 + .014*np.exp(-((v-bottom+.071)/.042)**2))
+
+    # The crease flares towards the surface and stops inside the globe.
+    aperture = merge(top-v, v-bottom, .023)+.097*(w-.09)
+    recess = np.maximum(-w-.114, -aperture)
+    skin = -merge(-skin, recess, .022)
+
+    # Only the visible part of a sphere remains between the two lids. Turn
+    # the iris back against the tilt of the lids so the pupil stays upright.
+    globe = np.sqrt(u*u + (v+.014)**2 + (w+.239)**2) - .36
+    pu, pv = u-.24*v+.048, v+.24*u+.023
+    iris = np.hypot(pu, pv)
+    globe += .021*np.exp(-((iris-.097)/.018)**2)
+    slit = (np.sqrt((pu/.035)**2 + (pv/.096)**2 + ((w-.117)/.062)**2) - 1)*.032
+    globe = -merge(-globe, slit, .009)
+    fade = smooth((.496-abs(u))/.205)*smooth((v+.276)/.14)*smooth((.39-v)/.19)
+    fade *= smooth((w+.218)/.133)*smooth((.49-w)/.18)
+    d += fade*(merge(skin, globe, .016)-d)
+
+
 def dragon(donor, step=.021):
     field = Volume(step)
     field.shoulders(donor)
@@ -201,12 +250,7 @@ def dragon(donor, step=.021):
         r = .40+.30*np.sin(np.pi*i/8)
         field.ridge([(0,y,z,.222), (0,y+.22,z-r*.52,.132),
                      (0,y+.407,z-r,.027)], .084, (.63,1,1))
-    # Recess the orbit under the brow, then lay in the eye and lower lid.
-    normal = unit(np.array([.81, 0., .59]))
-    along = unit(np.array([.59, .27, -.81]))
-    eye_frame = [along, np.cross(normal, along), normal]
-    field.oval((.786, 8.32, 1.46), (.346,.21,.135), .052, eye_frame, True)
-    field.oval((.69, 8.304, 1.416), (.29,.19,.21), .024, eye_frame)
+    # Continue the cheek and brow into the temple.
     field.ridge([(.506,8.15,1.589,.051), (.686,8.123,1.421,.07),
                  (.878,8.201,1.17,.089), (.946,8.31,.854,.094)], .068)
     field.ridge([(.433, 8.292, 1.610, .044), (.628, 8.481, 1.581, .09),
@@ -216,14 +260,6 @@ def dragon(donor, step=.021):
     field.oval((.886,8.378,1.095), (.169,.197,.211), .082)
     field.ridge([(.514, 8.41, 1.70, .061), (.736, 8.567, 1.518, .072),
                  (1.067, 8.696, 1.118, .046)], .043)
-    # The fold continues round the outer corner of the eye.
-    for sign in [-1, 1]:
-        rim = []
-        for theta in np.linspace(-1.45, 1.57, 9):
-            pos = (np.array([.685,8.304,1.425]) + .141*normal +
-                   .255*np.sin(theta)*along + sign*.119*np.cos(theta)*eye_frame[1])
-            rim.append((*pos, .041 if sign < 0 else .060))
-        field.ridge(rim, .035)
     # Flared nares cut back obliquely into the bridge.
     field.oval((.328, 8.045, 2.69), (.225,.203,.311), .122)
     nostril = unit(np.array([.708,.61,.35]))
@@ -249,6 +285,5 @@ def dragon(donor, step=.021):
     # A low ledge along the upper jaw covers the roots of the teeth.
     field.ridge([(.365,7.779,2.802,.063),(.443,7.736,2.582,.073), (.546,7.718,1.984,.077),
                  (.821,7.694,1.43,.071)], .062)
-    # The pupil is a groove in the eye itself.
-    field.oval((.837,8.315,1.555), (.039,.103,.073), .012, eye_frame, True)
+    orbit(field)
     return field.skin()

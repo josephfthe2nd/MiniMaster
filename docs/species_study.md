@@ -49,6 +49,28 @@ curvature and growth rings of the horns draw on the ibex photographs, including
 `horn/A03`. The dragon's proportions and the combination of those forms are original
 design choices.
 
+### Seating the eyes
+
+The previous eye was part of the same solid as the face, but its inner corner
+projected beyond the cheek. The rim cast a crescent of shadow underneath it.
+The brow and cheek now form the two lids. They meet at the corners of a tapered
+opening, with a curved eye surface and a vertical slit behind them.
+
+![The previous and revised sockets under the same lights.](images/species_dragon_eyes.jpg)
+
+In the section just beside the pupil, the eye was almost level with the upper lid.
+At display size it now sits 0.7 mm behind the upper lid and 0.6 mm behind the lower
+one. These are distances along the outward axis of the socket. The regression
+test in `tests/test_dragon_eye.py` checks both sides on the reopened STL.
+
+![Matching sections through the exported meshes.](images/species_eye_section.png)
+
+Changing the eye surface also changes the number of vertices available for
+sampling scales. To preserve the rest of the sculpt, `tools/dragon_scales.csv`
+records the original 596 scale centres on one half of the head and shoulders,
+including the midline. The builder reflects the centres off the midline to
+cover the other side. The reptilian study still places its scales procedurally.
+
 ## Rebuilding the comparison
 
 The study uses the usual MakeHuman assets. SciPy supplies the scale search and
@@ -86,7 +108,7 @@ shoulders on a 32 mm human.
 | Reptilian | 41.18 mm | 701,840 | 0.53% | 8.72% |
 | Aquatic | 45.16 mm | 707,206 | 0.73% | 13.12% |
 | Lynx | 44.27 mm | 714,224 | 2.05% | 12.97% |
-| Dragon | 49.79 mm | 455,376 | 0.02% | 2.85% |
+| Dragon | 49.79 mm | 455,632 | 0.03% | 2.75% |
 
 All four have some samples below 0.2 mm even at display size. The dragon had
 three, compared with 159 on the lynx. This check estimates local thickness and

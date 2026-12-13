@@ -222,8 +222,7 @@ def scale_centres(v, size_at, pins):
     return np.vstack([pts, pts[~centre]*[-1, 1, 1]])
 
 
-def mosaic(v, size_at, pins):
-    seeds = scale_centres(v, size_at, pins)
+def mosaic(v, size_at, seeds):
     metric = np.array([1., .88, 1.])
     d, j = cKDTree(seeds*metric).query(v*metric, k=3)
     delta = v-seeds[j[:, 0]]
@@ -243,7 +242,7 @@ def reptile(v, n):
                      [.63, 8.48, 1.15], [.61, 8.07, 1.18], [.52, 7.99, 1.32],
                      [.397, 7.957, 1.418], [.652, 7.77, 1.02], [.52, 7.70, 1.24],
                      [.555, 7.53, 1.159], [0, 8.79, 1.51], [0, 9.05, 1.29]])
-    height = mosaic(v, cell_size, pins)
+    height = mosaic(v, cell_size, scale_centres(v, cell_size, pins))
     size = cell_size(v)
     x, y, z = v.T
     throat = bell(x/.465)*smooth((z-.36)/.36)*smooth((7.18-y)/.38)*smooth((y-5.12)/.61)
@@ -266,10 +265,11 @@ def dragon_skin(m):
     n = normals(m)
     x, y, z = v.T
     a = abs(x)
-    pins = np.array([[0,9.2,.63], [0,9,1.17], [.29,9.08,.92], [.26,8.866,1.37],
-                     [.47,8.687,1.525],[.68,8.755,1.212],[.81,8.137,1.439],
-                     [.62,7.812,1.686],[.89,7.679,1.34],[.966,7.85,1.116]])
-    scale = mosaic(v, dragon_scale_size, pins)
+    # The first dragon's scale centres are fixed in its rest frame. Resampling
+    # the socket changes the vertex count, which would reseed every other scale.
+    half = np.loadtxt(Path(__file__).with_name("dragon_scales.csv"), delimiter=",")
+    seeds = np.vstack([half, half[half[:, 0] > 0]*[-1, 1, 1]])
+    scale = mosaic(v, dragon_scale_size, seeds)
     # Leave the mouth, the eyes and the ends of the spines clear.
     orbit = ell(a,y,z,(.73,8.313,1.425),(.396,.278,.419))
     mask = smooth((9.47-y)/.55)*smooth((1.077-a)/.33 + np.maximum(7.02-y,0)/.64)
