@@ -1,0 +1,104 @@
+"""Try the tunic on different figures. Run with python tools/clothes_studio.py."""
+
+from dataclasses import asdict
+from functools import lru_cache
+import tkinter as tk
+
+import numpy as np
+
+from clothes_study import BUILDS, CUTS, Fitting, Tunic, export_figure
+from study_window import DARK, StudyWindow
+from minimaster.character import portrait as po, shading as sh
+
+
+VIEWS = {"Front": (0, 4), "Angle": (32, 6), "Side": (87, 5), "Back": (154, 7), "Full": (18, 5)}
+FABRICS = {"Clay": "#aa9c8a", "Pine": "#367975", "Wine": "#95384b"}
+
+
+@lru_cache(maxsize=1)
+def fitting(build):
+    return Fitting(*BUILDS[build])
+
+
+@lru_cache(maxsize=1)
+def model(build, cut):
+    fit = fitting(build)
+    return fit.millimetres(fit.dressed(cut))
+
+
+def dyed_parts(fit, cut, colour):
+    """Separate preview materials for the cloth and leather. STL has no colours."""
+    skin = sh.Material(base_color="#baa993", roughness=.72)
+    fabric = sh.Material(base_color=FABRICS[colour], roughness=.91)
+    shells = [po.Shell(fit.millimetres(m), skin) for m in [fit.body, *fit.eyes]]
+    for name, piece in fit.pieces(cut).items():
+        colours = None
+        if name == "Tunic" and cut.belt:
+            x, y, z = piece.vertices.T
+            a = np.arctan2(x, z)
+            centre = fit.waist-.052*np.cos(a)+.026*np.sin(2*a)
+            band = abs(y-centre) < .239
+            colours = np.tile(sh.hex_to_linear(FABRICS[colour]), (len(x), 1))
+            colours[band] = sh.hex_to_linear("#72472e")
+            colours[band & (abs(a)<.285)] = sh.hex_to_linear("#ba9051")
+        shells.append(po.Shell(fit.millimetres(piece), fabric, base_colors=colours))
+    return shells
+
+
+class ClothesStudio(StudyWindow):
+    title = "Clothing study"
+    filename = "tunic.stl"
+    views, presets = VIEWS, CUTS
+    write = staticmethod(export_figure)
+
+    def controls(self, panel):
+        self.label("Body")
+        self.choices(panel, "build", BUILDS, "Broad")
+        self.label("Cut")
+        for key, title in [("length","Hem length"), ("sleeve","Sleeve length"), ("neck","Neck depth"),
+                           ("ease","Looseness"), ("folds","Folds")]:
+            self.slider(key, title, 0, 1)
+        self.label("Waist")
+        self.choices(panel, "belt", ("Belted", "Loose"), "Belted")
+        self.label("Edges")
+        self.choices(panel, "braid", ("Braided", "Plain"), "Braided")
+        self.label("Preview material")
+        self.choices(panel, "colour", FABRICS, "Clay")
+
+    def preset(self, name):
+        for key, value in asdict(CUTS[name]).items():
+            if key == "belt":
+                value = "Belted" if value else "Loose"
+            if key == "braid":
+                value = "Braided" if value else "Plain"
+            self.values[key].set(value)
+        self.changed()
+
+    @staticmethod
+    def dimensions(mesh):
+        return np.ptp(mesh.vertices, axis=0)
+
+    @staticmethod
+    def render(args, size):
+        build, colour, view = (args.pop(k) for k in ("build", "colour", "view"))
+        args["belt"] = args["belt"] == "Belted"
+        args["braid"] = args["braid"] == "Braided"
+        cut = Tunic(**args)
+        mesh = model(build, cut)
+        if colour == "Clay":
+            shells = [po.Shell(mesh, sh.Material(base_color=FABRICS[colour], roughness=.78))]
+        else:
+            shells = dyed_parts(fitting(build), cut, colour)
+        rig = sh.LightRig(key=sh.Light((-.68, .74, .52), "#fff2dc", 1.45),
+                          fill=sh.Light((.51, .14, .52), "#dce6ff", .54))
+        fit = ([0,-2,37.5], 42) if view == "Full" else ([0,-1,48], 28.6)
+        azimuth, elevation = VIEWS[view]
+        image = po.render_portrait(shells, size=(size, size), azimuth=azimuth, elevation=elevation,
+                                   fit=fit, rig=rig, exposure=.94, background=DARK, cache=False)
+        return mesh, f"P6\n{size} {size}\n255\n".encode() + image[:, :, :3].tobytes()
+
+
+if __name__ == "__main__":
+    window = tk.Tk()
+    ClothesStudio(window)
+    window.mainloop()

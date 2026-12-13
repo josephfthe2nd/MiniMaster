@@ -402,14 +402,14 @@ def coat(v, n):
     return n*(h*smooth((y-CUT-.035)/.34))[:, None]
 
 
-def retriangulate(m):
+def retriangulate(m, min_cross=1.e-9):
     """A boolean can put a new point almost exactly on an existing edge.
     Turn the diagonal of such a pair before rounding to STL precision.
     """
     v, f = m.vertices, m.faces
     a, b, c = v[f].transpose(1, 0, 2)
     areas = np.linalg.norm(np.cross(b-a, c-a), axis=1)
-    tiny = np.flatnonzero(areas < 1.e-9)
+    tiny = np.flatnonzero(areas < min_cross)
     if not len(tiny):
         return m
     # Index just the one-ring neighbourhood of the small triangles.
@@ -431,7 +431,7 @@ def retriangulate(m):
         turns = [[x, w, z], [y, z, w]]
         p, q, r = v[turns].transpose(1, 0, 2)
         normals = np.cross(q-p, r-p)
-        if np.min(np.linalg.norm(normals, axis=1)) > 1.e-9 and normals[0] @ normals[1] > 0:
+        if np.min(np.linalg.norm(normals, axis=1)) > min_cross and normals[0] @ normals[1] > 0:
             f[[i, k]] = turns
             changed.update((i, k))
     return m
