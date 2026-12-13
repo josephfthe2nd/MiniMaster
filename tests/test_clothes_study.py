@@ -24,6 +24,29 @@ def test_tunic_controls_are_bounded(clothes):
                 clothes.Tunic(**{name: bad})
 
 
+def test_folds_follow_distance_around_the_cloth_including_the_last_edge(clothes):
+    # A short back radius used to compress the same number of pleats into
+    # half the fabric. The increment over every edge now follows its length.
+    axis = clothes.angles(64)
+    radius = 1.5+.52*np.cos(axis)
+    arc = clothes.cloth_angle(axis, radius)
+    xy = radius[:, None]*np.column_stack((np.sin(axis), np.cos(axis)))
+    edges = np.linalg.norm(np.roll(xy, -1, axis=0)-xy, axis=1)
+    assert np.allclose(np.diff(np.r_[arc, 2*np.pi]), 2*np.pi*edges/edges.sum())
+    angles = np.array([[0., 2*np.pi]])
+    folds = clothes.hanging_folds(angles, np.full_like(angles, 3.), 1.)
+    assert folds[0, 0] == pytest.approx(folds[0, 1])
+
+
+def test_laces_alternate_and_buckle_has_a_recess_behind_its_pin(clothes):
+    x = np.array([-.09, .09])
+    first = clothes.lacing(x, np.full_like(x, .567+.09))
+    second = clothes.lacing(x, np.full_like(x, .902+.09))
+    assert first[1] > first[0] and second[1] < second[0]
+    pin, recess, rim = clothes.buckle(np.full(3, -.108), np.array([0., .09, .175]))
+    assert min(pin, rim) > recess+.09
+
+
 @pytest.mark.skipif(not mhbase.available(), reason="MakeHuman assets not fetched")
 @pytest.mark.parametrize("build,cut", [("Broad", "Travel"), ("Slender", "Long"), ("Stocky", "Short")])
 def test_refit_keeps_the_body_and_exports_one_solid(clothes, build, cut, tmp_path):
@@ -58,6 +81,25 @@ def test_same_pattern_reacts_to_body_and_belt(clothes):
         return np.ptp(v[abs(v[:, 1]-a.waist-.27) < .022, 0])
 
     assert waist_width(a.tunic(loose)) > waist_width(shirt)
+
+
+@pytest.mark.skipif(not mhbase.available(), reason="MakeHuman assets not fetched")
+def test_preview_binding_and_buckle_track_the_cut(clothes):
+    pytest.importorskip("tkinter")
+    from clothes_studio import materials
+
+    fit = clothes.Fitting(*clothes.BUILDS["Broad"])
+    for belt in (True, False):
+        cut = clothes.Tunic(belt=belt, neck=1., length=.14)
+        m = fit.tunic(cut)
+        ids = materials(fit, cut, "Tunic", m.vertices)
+        assert set(ids) == ({0, 1, 2, 3} if belt else {0, 1})
+        rows = ids[:-2].reshape(-1, len(fit.axis))
+        assert np.all(rows[2] == 1) and np.all(rows[-3] == 1)
+        if belt:
+            x, y, z = m.vertices[ids == 3].T
+            assert np.all(z > 0)
+            assert np.all(abs(y-fit.belt_line(np.arctan2(x,z))) <= clothes.BELT_HALF)
 
 
 @pytest.mark.skipif(not mhbase.available(), reason="MakeHuman assets not fetched")

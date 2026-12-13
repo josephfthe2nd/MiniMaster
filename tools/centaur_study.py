@@ -603,12 +603,12 @@ def layer_preview(out, model, bones, muscle):
 
 
 
-def compact(m):
+def compact(m, *, min_length=.00026):
     """Coalesce short boolean edges before rounding the STL to float32."""
     v, f = m.vertices, m.faces
     for _ in range(4):
         a, b = f.ravel(), f[:, [1, 2, 0]].ravel()
-        tiny = np.linalg.norm(v[a]-v[b], axis=1) < .00026
+        tiny = np.linalg.norm(v[a]-v[b], axis=1) < min_length
         if not tiny.any():
             break
         index = np.arange(len(v))

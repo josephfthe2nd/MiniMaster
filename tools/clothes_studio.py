@@ -6,12 +6,14 @@ import tkinter as tk
 
 import numpy as np
 
-from clothes_study import BUILDS, CUTS, Fitting, Tunic, export_figure
+from clothes_study import (BELT_HALF, BUCKLE_SCALE, BUILDS, CUFF_WIDTH, CUTS,
+                           HEM_ROWS, NECK_ROWS, Fitting, Tunic, buckle, export_figure)
 from study_window import DARK, StudyWindow
 from minimaster.character import portrait as po, shading as sh
 
 
-VIEWS = {"Front": (0, 4), "Angle": (32, 6), "Side": (87, 5), "Back": (154, 7), "Full": (18, 5)}
+VIEWS = {"Front": (0, 4), "Angle": (32, 6), "Side": (87, 5), "Back": (154, 7),
+         "Detail": (12, 6), "Full": (18, 5)}
 FABRICS = {"Clay": "#aa9c8a", "Pine": "#367975", "Wine": "#95384b"}
 
 
@@ -26,21 +28,42 @@ def model(build, cut):
     return fit.millimetres(fit.dressed(cut))
 
 
+def materials(fit, cut, name, vertices):
+    """Return the cloth, binding, leather and brass regions of each piece."""
+    ids = np.zeros(len(vertices), dtype=int)
+    if name == "Tunic":
+        x, y, z = vertices.T
+        a = np.arctan2(x, z)
+        if cut.braid:
+            # The loft closes with two return rings at each opening, then
+            # appends two cap centres. Follow its rows even over the shoulder.
+            rows = ids[:-2].reshape(-1, len(fit.axis))
+            rows[:HEM_ROWS+2] = 1
+            rows[-NECK_ROWS-1:] = 1
+        if cut.belt:
+            v = y-fit.belt_line(a)
+            ids[abs(v) <= BELT_HALF+1.e-6] = 2
+            ids[buckle(a*BUCKLE_SCALE, v) > .042] = 3
+    elif cut.braid:
+        # Measure along the same shoulder-to-elbow line as the sleeve loft.
+        shoulder = fit.joints["l-shoulder"]
+        arm = fit.joints["l-elbow"]-shoulder
+        mirrored = vertices.copy()
+        mirrored[:, 0] = abs(mirrored[:, 0])
+        length = np.linalg.norm(arm)
+        cuff = length*(.37+.41*cut.sleeve)-(mirrored-shoulder) @ (arm/length)
+        ids[cuff < CUFF_WIDTH] = 1
+    return ids
+
+
 def dyed_parts(fit, cut, colour):
     """Separate preview materials for the cloth and leather. STL has no colours."""
     skin = sh.Material(base_color="#baa993", roughness=.72)
     fabric = sh.Material(base_color=FABRICS[colour], roughness=.91)
     shells = [po.Shell(fit.millimetres(m), skin) for m in [fit.body, *fit.eyes]]
+    palette = np.array([sh.hex_to_linear(c) for c in (FABRICS[colour], "#aa8657", "#684028", "#c99c52")])
     for name, piece in fit.pieces(cut).items():
-        colours = None
-        if name == "Tunic" and cut.belt:
-            x, y, z = piece.vertices.T
-            a = np.arctan2(x, z)
-            centre = fit.waist-.052*np.cos(a)+.026*np.sin(2*a)
-            band = abs(y-centre) < .239
-            colours = np.tile(sh.hex_to_linear(FABRICS[colour]), (len(x), 1))
-            colours[band] = sh.hex_to_linear("#72472e")
-            colours[band & (abs(a)<.285)] = sh.hex_to_linear("#ba9051")
+        colours = palette[materials(fit, cut, name, piece.vertices)]
         shells.append(po.Shell(fit.millimetres(piece), fabric, base_colors=colours))
     return shells
 
@@ -92,6 +115,8 @@ class ClothesStudio(StudyWindow):
         rig = sh.LightRig(key=sh.Light((-.68, .74, .52), "#fff2dc", 1.45),
                           fill=sh.Light((.51, .14, .52), "#dce6ff", .54))
         fit = ([0,-2,37.5], 42) if view == "Full" else ([0,-1,48], 28.6)
+        if view == "Detail":
+            fit = ([0,-4,54], 12.5)
         azimuth, elevation = VIEWS[view]
         image = po.render_portrait(shells, size=(size, size), azimuth=azimuth, elevation=elevation,
                                    fit=fit, rig=rig, exposure=.94, background=DARK, cache=False)
