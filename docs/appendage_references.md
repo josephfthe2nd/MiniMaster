@@ -13,7 +13,7 @@ Why it exists: appendages that read as "slapped over the skin" lack the bone, mu
 - 328 unique images are listed (357 entries were collected; 27 were the same picture filed under a second region and are noted as "also" on the first entry).
 - The `plume` pass adds 75 more (none of them already listed), 403 in all. Its licences are `PD`, `PD-US` (the twelve book plates: public domain in the United States, published 1906; their author died in 1962, so check before use where the term runs from the author's death), `CC0`, `CC-BY-2.0`, `CC-BY-4.0` and `CC-BY-SA-2.0`.
 - The centaur abdomen study adds two public domain plates from Gray's Anatomy, bringing the total to 405.
-- The species studies add nine photographs of scales, fins and fur, bringing the total to 414.
+- The species studies add fourteen photographs of scales, fins, fur, jaws and horns, bringing the total to 419.
 
 ## Key numbers
 
@@ -465,9 +465,9 @@ Collected for the question of why the feathered wing and its feathers look wrong
 
 Listed by the searches but not downloaded, so not described and not counted (Wikimedia's file host refused nearly every request from this session's network; fetch and look at them before using them). Licences as the search reported them: `Birdwing.svg` (labelled wing topography, CC-BY-SA-2.5), `BirdWingFeatherSketch.svg` (PD), `Wing taxis.jpg` (PD), `Koerperteile der voegel.png` (CC0), `1911 EB Wing muscles of a Goose.png` (PD), `Types de plumes. - Larousse pour tous, -1907-1910-.jpg` (PD), `Feather zipping microstructure.svg` (CC0), `Buteo buteo primary secondary.jpg` (CC-BY-2.5), `Bird wing specimens.jpg` (CC-BY-SA-3.0), `Patagioenas fasciata wing specimens` (CC-BY-2.0), `Miscellaneous bird wings in Biology Preparation Lab - Burke Museum - 01` (CC-BY-SA-3.0), `Swan.spreads.wings.arp.jpg` (PD), all on Wikimedia Commons.
 
-### Species studies (9)
+### Species studies (14)
 
-These references informed the [three busts](species_study.md). The notes describe visible features of the animals. The forms that join them to a human face are interpretations.
+These references informed the [four busts](species_study.md). The notes describe visible features of the animals. The forms that join them to a human face are interpretations.
 
 | ref | title | creator | licence | page | what it shows |
 |---|---|---|---|---|---|
@@ -480,6 +480,11 @@ These references informed the [three busts](species_study.md). The notes describ
 | `species/A03` | Silver scales | Lisa Hupp, USFWS | PD | https://commons.wikimedia.org/wiki/File:Silver_scales_(35821584865).jpg | The rays spread apart as the fin widens. The membrane reaches between them. |
 | `species/M01` | Lynx lynx, Bristol Zoo | Ralph Schmode | PD | https://commons.wikimedia.org/wiki/File:Lynx_lynx.jpg | Fur fans out under the eyes and turns down at the edges of the jaw. The ears have narrow tufts. |
 | `species/M02` | Vulpes vulpes face | U.S. Fish and Wildlife Service | PD | https://commons.wikimedia.org/wiki/File:Vulpes_vulpes_face.jpg | The cupped ears have thick rims. Short hair across the muzzle changes direction toward the cheek. |
+| `species/M03` | Canada lynx portrait | Michael Zahra | CC-BY-SA-3.0 | https://commons.wikimedia.org/wiki/File:Canada_lynx_portrait_by_Michael_Zahra.jpg | The whisker pads flank a short nose. The chin supports them. The ruff changes direction below each cheek. |
+| `species/D01` | Crocodile monitor head | MRPlotz | CC0 | https://commons.wikimedia.org/wiki/File:Crocodile_monitor_head.jpg | The orbit rises above the bridge, the nostril lies near the tip and the jaw thickens towards the hinge. |
+| `species/D02` | Nile crocodile head | Leigh Bedford | CC-BY-2.0 | https://commons.wikimedia.org/wiki/File:Nile_crocodile_head.jpg | Small teeth interrupt the gently curving mouth line. The neck plates are broader than the facial scales. |
+| `species/D03` | Nile crocodile side view | Derek Ramsey | CC-BY-SA-2.5 | https://commons.wikimedia.org/wiki/File:Nile_Crocodile_Side_View_2620px.jpg | The raised dorsal scutes form rows that diminish towards the sides of the trunk. |
+| `species/D04` | Steinbock | Bernd Thaller | CC-BY-SA-3.0-AT | https://commons.wikimedia.org/wiki/File:Steinbock_14962940265.jpg | The horns arc back from a broad base above the eyes. Transverse ridges stand out along the outer curve. See also `horn/A03`. |
 
 ### Skin transition around a protrusion (38)
 

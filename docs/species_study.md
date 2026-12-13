@@ -1,42 +1,59 @@
-# Three species studies on the same bust
+# Four species studies
 
-These are static display busts. They start with the same adult MakeHuman mesh, pose
-and shoulder cut. The character builder, saved documents and existing scatter items
-are unchanged.
+These static busts share one adult MakeHuman shoulder reference. The reptilian,
+aquatic and lynx studies reshape the same face. The dragon has a new skull and
+neck. The character builder, saved documents and existing scatter items are unchanged.
 
-![The reptilian, aquatic and lynx busts under the same light.](images/species_busts.jpg)
+![The four studies rendered in neutral clay.](images/species_busts.jpg)
 
-## What changes under the skin
+## Revisiting the three humanoids
 
-The reptilian study broadens the jaw and lifts the brow before the scales grow. A
-few landmarks set the plates along the eyebrow and cheekbone. A mirrored field of
-smaller cells fills the gaps on the skull, neck and shoulders. The first pass looked
-like paving stones. Lowering the relief, varying the spacing and letting the plates
-give way to curved bands under the chin brought back the underlying muscles.
+The **reptilian** study had four straight spurs and a human ear in the space between
+them. A low cheek shield now occupies that space. The three remaining ridges curve
+back from the brow and jaw. The muzzle projects farther, the throat bands are shallow
+and the scales get smaller where the neck meets the shoulders.
 
-The aquatic study narrows the jaw and lifts the outer corners of the eyes. The
-exposed edge of each scale arcs over the gap in the row below. The rows follow the
-collarbones and fade out at the gills. In the first render the fin rays stopped
-abruptly on the cheek. The revised fan cups the side of the face and thickens at the
-root. The rays and membrane share the same two-sided sheet.
+On the **aquatic** study the fin rays used to stop in a straight line on the face.
+They now sweep out from behind the cheek scales. The membrane thickens near their
+roots and its two sides carry the same ribs. Three curved folds run back from the
+throat. The rows over the collarbones are finer and fade out before the folds.
 
-The lynx study brings the muzzle forward and fills out the whisker pads. The first
-ruff had uniform tufts and the chest showed a repeating chevron. Short strokes now
-run out from the muzzle, longer locks turn down past the jaw and the coat changes
-direction over the shoulders. The ears and their tapered tips are continuous. The
-ruff still reads as large sculpted clumps in profile.
+The **lynx** had a projecting upper lip with very little jaw under it. The new lower
+jaw supports a pair of rounded whisker pads. The ruff has shorter locks high on the
+cheeks and longer ones that turn down under the jaw. The ear rims curl inward. The
+neck fur still has more regular spacing than the fur in the portrait reference.
 
-![The human reference and the three changes to its face and neck.](images/species_faces.jpg)
+![Earlier and revised profiles from matching cameras.](images/species_revisions.jpg)
 
-The [reference catalogue](appendage_references.md#species-studies-9) lists the
-photographs used for the cheek plates, scales, fin rays, muzzle, ear cups and ruff.
-The proportions and the placement of these features on a human are design choices.
+![The human reference and the three revised faces.](images/species_faces.jpg)
+
+## Building the dragon
+
+The dragon starts at the shoulder blades. `tools/dragon_head.py` takes horizontal
+sections through the reference bust and builds the throat, jaws, eye sockets, swept
+horns and their bases in a shared volume. The brow continues into each horn. The
+ridges get smaller towards the tips. The scales around the eyes and nostrils give
+way to smooth rims. Broader shields turn down the front of the throat.
+
+The first profile had an upturned mouth and a gap behind each eye. The revised jaw
+is deeper at the hinge and the lids wrap around the outer corners of the eyes.
+Backing the teeth with the jaw closed four small passages while keeping the line
+of the mouth visible.
+
+![The dragon from the front, in three-quarter view and from the rear.](images/species_dragon.jpg)
+
+The [reference catalogue](appendage_references.md#species-studies-14) records the
+sources. The Canada lynx portrait guided the muzzle and ruff. The monitor and Nile
+crocodile photographs informed the jaw, eye position and change in scale size. The
+curvature and growth rings of the horns draw on the ibex photographs, including
+`horn/A03`. The dragon's proportions and the combination of those forms are original
+design choices.
 
 ## Rebuilding the comparison
 
-The study uses the usual MakeHuman assets. SciPy is used for the scale centres, and
-manifold3d joins the outer forms. Both dependencies are local to this study. Run
-the asset fetch only if those assets are missing.
+The study uses the usual MakeHuman assets. SciPy supplies the scale search and
+distance transforms. Manifold3d joins the outer forms and checks the exported solids.
+Run the asset fetch only if the assets are missing.
 
 ```sh
 python -m pip install -e . scipy manifold3d==3.5.1
@@ -45,31 +62,35 @@ python tools/species_study.py out/species
 ```
 
 Optional names after the output folder select individual studies. They are
-`human`, `reptile`, `aquatic` and `mammal`. Each produces a binary STL in
-millimetres and a three-view PNG rendered from the reopened file. The comparison
-images here are Blender 4.4 renders of the same STLs in one clay material. The scales
-and fur relief are part of the surface.
+`human`, `reptile`, `aquatic`, `mammal` and `dragon`. Each produces a binary STL in
+millimetres and a three-view PNG rendered from the reopened file. The pictures on
+this page are Blender 4.4 renders of the STLs in one clay material. All the relief
+is geometry.
 
 ## Print checks
 
-Each study exported as one closed shell. The Blender audit found no boundary or
-nonmanifold edges, inconsistent winding, degenerate faces or intersections between
-nonadjacent triangles. Each bust is 57.14 mm wide at the shoulders.
+Each revised bust exported as one closed shell with no through holes. The Blender
+audit found no boundary edges, nonmanifold edges, inconsistent winding or degenerate
+faces. A separate check found no intersections between nonadjacent triangles.
+The three humanoid busts are 57.14 mm wide. The dragon is 56.15 mm wide after
+resampling the shoulders.
 
 The last two columns estimate the fraction of the surface thinner than 0.3 mm.
 For each file, 30,000 inward rays started at triangle centres sampled in proportion
-to area. The last column rescales those distances to the size of the head and
+to area. The last column rescales those distances to the size of a head and
 shoulders on a 32 mm human.
 
 | Study | Height | Triangles | At display size | On a 32 mm human |
 | --- | ---: | ---: | ---: | ---: |
 | Human reference | 39.17 mm | 141,270 | 0.18% | 3.88% |
-| Reptilian | 40.79 mm | 721,710 | 0.58% | 8.59% |
-| Aquatic | 44.56 mm | 711,888 | 0.64% | 12.23% |
-| Lynx | 45.04 mm | 713,304 | 1.44% | 12.80% |
+| Reptilian | 41.18 mm | 701,840 | 0.53% | 8.72% |
+| Aquatic | 45.16 mm | 707,206 | 0.73% | 13.12% |
+| Lynx | 44.27 mm | 714,224 | 2.05% | 12.97% |
+| Dragon | 49.79 mm | 455,376 | 0.02% | 2.85% |
 
-All three have some samples below 0.2 mm even at display size. The check estimates
-local thickness and does not tell us how well shallow relief will resolve. No
-physical print was made. A miniature version would need coarser scales, thicker
-fin edges and fewer exposed fur tips. The masks and facial landmarks fit this one
-donor. Other proportions and moving poses remain untested.
+All four have some samples below 0.2 mm even at display size. The dragon had
+three, compared with 159 on the lynx. This check estimates local thickness and
+does not establish how well shallow relief will resolve. No physical print was made.
+A miniature version would need coarser scales, thicker fin edges and fewer exposed
+fur tips. The studies use one donor and one pose. Other proportions and moving
+poses remain untested.
