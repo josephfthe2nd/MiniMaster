@@ -11,6 +11,30 @@ from scipy.ndimage import binary_fill_holes, distance_transform_edt, gaussian_fi
 from centaur_study import section, smooth, solid, surface, unit
 
 
+HORN = [(.301, 8.38, 1.635, .154), (.56, 8.65, 1.32, .237),
+        (.759, 8.81, .894, .293), (.786, 9.08, .344, .289),
+        (.983, 9.511, -.24, .25), (1.414, 9.769, -.94, .19),
+        (1.53, 10.044, -1.46, .112), (1.385, 10.459, -1.95, .032)]
+
+SPURS = [
+    [(.795, 8.01, 1.39, .136), (.986, 8.176, .95, .234),
+     (1.219, 8.369, .367, .181), (1.448, 8.673, -.334, .036)],
+    [(.857, 7.715, 1.21, .151), (1.035, 7.789, .586, .174), (1.368, 7.93, -.137, .028)],
+    [(.664, 8.653, .737, .217), (.99, 8.961, .025, .185), (1.37, 9.104, -.859, .022)],
+]
+
+
+HORN_RINGS = 16
+NOSTRIL = (.458, 8.17, 2.77)
+NARIS_RADII = (.151, .093, .186)
+
+
+def nostril_frame():
+    normal = unit(np.array([.708, .61, .35]))
+    tangent = unit(np.cross(normal, [0., 1., 0.]))
+    return tangent, np.cross(normal, tangent), normal
+
+
 def merge(a, b, width):
     """A rounded union, local to the contact between two surfaces."""
     return np.minimum(a, b) - np.maximum(width-abs(a-b), 0)**2 / (4*width)
@@ -226,10 +250,8 @@ def dragon(donor, step=.021):
     # The mouth narrows behind the chin and turns up into the hinge of the jaw.
     field.ridge([(0, 7.415, 1.26, .41), (0, 7.33, 1.84, .34),
                  (0, 7.34, 2.44, .31), (0, 7.373, 2.746, .24)], .16, (1.53, .91, 1))
-    field.ridge([(.795, 8.01, 1.39, .136), (.986, 8.176, .95, .234),
-                 (1.219, 8.369, .367, .181), (1.448, 8.673, -.334, .036)], .155)
-    field.ridge([(.857, 7.715, 1.21, .151), (1.035, 7.789, .586, .174),
-                 (1.368, 7.93, -.137, .028)], .109)
+    field.ridge(SPURS[0], .155)
+    field.ridge(SPURS[1], .109)
     field.ridge([(0, 8.99, .82, .204), (0, 8.82, 1.38, .14), (0, 8.46, 1.91, .115),
                  (0, 8.26, 2.39, .116), (0, 8.20, 2.84, .116)], .12, (.87, 1, 1))
     field.ridge([(0, 8.15, 2.66, .145), (0, 8.37, 2.695, .102),
@@ -237,13 +259,8 @@ def dragon(donor, step=.021):
     field.ridge([(0, 7.258, 2.456, .167), (0, 7.022, 2.35, .129),
                  (0, 6.78, 2.081, .031)], .076)
     # Load-bearing brow and a pair of swept, ringed horns.
-    field.ridge([(.301, 8.38, 1.635, .154), (.56, 8.65, 1.32, .237),
-                 (.759, 8.81, .894, .293), (.786, 9.08, .344, .289),
-                 (.983, 9.511, -.24, .25), (1.414, 9.769, -.94, .19),
-                 (1.53, 10.044, -1.46, .112), (1.385, 10.459, -1.95, .032)], .116,
-                rings=16)
-    field.ridge([(.664, 8.653, .737, .217), (.99, 8.961, .025, .185),
-                 (1.37, 9.104, -.859, .022)], .113)
+    field.ridge(HORN, .116, rings=HORN_RINGS)
+    field.ridge(SPURS[2], .113)
     # Dorsal crest, continuing behind the jaw towards the shoulder blades.
     for i,(y,z) in enumerate([(9.1,.38),(8.98,-.04),(8.72,-.37),(8.24,-.53),
                               (7.78,-.56),(7.27,-.65),(6.8,-.73),(6.34,-.78)]):
@@ -262,10 +279,7 @@ def dragon(donor, step=.021):
                  (1.067, 8.696, 1.118, .046)], .043)
     # Flared nares cut back obliquely into the bridge.
     field.oval((.328, 8.045, 2.69), (.225,.203,.311), .122)
-    nostril = unit(np.array([.708,.61,.35]))
-    tangent = unit(np.cross(nostril, [0.,1.,0.]))
-    field.oval((.458, 8.17, 2.77), (.137,.085,.164), .033,
-               [tangent, np.cross(nostril,tangent), nostril], True)
+    field.oval(NOSTRIL, NARIS_RADII, .021, nostril_frame(), cut=True)
     field.ridge([(0,7.697,3.074,.079), (.353,7.633,2.917,.085), (.465,7.562,2.65,.075),
                  (.493,7.615,2.38,.071), (.535,7.574,2.143,.083), (.659,7.509,1.66,.072),
                  (.903,7.467,1.31,.071), (1.04,7.436,1.078,.025)], .022, (1.5,.57,1.3), cut=True)
@@ -273,9 +287,9 @@ def dragon(donor, step=.021):
     # bridge, leaving no through holes for the slicer below each crown.
     field.ridge([(.31,7.566,2.70,.081), (.377,7.554,2.465,.074),
                  (.423,7.516,2.172,.068), (.495,7.49,1.937,.076)], .028)
-    for x, y, z, length in [(.439,7.59,2.68,.197), (.471,7.632,2.36,.115), (.548,7.613,1.96,.152)]:
-        field.ridge([(x-.019,y+.085,z,.078), (x+.019,y-.018,z-.01,.066),
-                     (x+.04,y-length,z-.073,.018)], .013)
+    for x, y, z, length in [(.439,7.59,2.68,.239), (.471,7.632,2.36,.151), (.548,7.613,1.96,.176)]:
+        field.ridge([(x-.018,y+.095,z,.085), (x+.052,y-.006,z-.008,.077),
+                     (x+.078,y-length*.62,z-.035,.050), (x+.073,y-length,z-.089,.022)], .011)
     for offset in (0., .28):
         field.ridge([(.196,8.88-offset,1.14+offset,.129), (.324,9.16-offset,.626+offset,.151),
                      (.384,9.46-offset,.068+offset,.025)], .095)
@@ -284,6 +298,6 @@ def dragon(donor, step=.021):
                  (.259, 8.374, 1.88, .083), (.414, 8.576, 1.535, .071)], .051)
     # A low ledge along the upper jaw covers the roots of the teeth.
     field.ridge([(.365,7.779,2.802,.063),(.443,7.736,2.582,.073), (.546,7.718,1.984,.077),
-                 (.821,7.694,1.43,.071)], .062)
+                 (.821,7.694,1.43,.071)], .042)
     orbit(field)
     return field.skin()

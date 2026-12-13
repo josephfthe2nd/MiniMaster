@@ -20,7 +20,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from centaur_study import compact, mesh_of, preview, smooth, solid, unit
-from minimaster.character import mhbase, portrait as po, shading as sh
+from minimaster.character import mhbase, portrait as po
+from scale_relief import bell, ell, normals, shingles, dragon_layers
 from minimaster.character.limbgirdle import ellipsoid
 from minimaster.core import hair
 from minimaster.core.mesh import Mesh
@@ -45,25 +46,6 @@ def bust():
     return compact(mesh_of(outer))
 
 
-def bell(t):
-    return np.exp(-t*t)
-
-
-def ring_smooth(a, faces, times):
-    """Diffuse over edges of the skin, never between nearby folds."""
-    i, j = faces.ravel(), faces[:, [1, 2, 0]].ravel()
-    n = np.bincount(i)
-    for _ in range(times):
-        a = .44*a + .56*np.bincount(i, a[j])/n
-    return a
-
-
-def normals(m):
-    n = sh.vertex_normals(m.vertices, m.faces)
-    n = np.column_stack([ring_smooth(a, m.faces, 3) for a in n.T])
-    return n/np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
-
-
 def skin_mask(v):
     """Protect the eyes, lips, nose, inner ear and the flat bottom of the cut."""
     x, y, z = v.T
@@ -84,10 +66,6 @@ def skin_mask(v):
     interior = smooth((y-7.03)/.23)*smooth((8.44-y)/.24)
     surface *= 1-interior*smooth((.54-a)/.16)*smooth((z-.17)/.2)*smooth((1.24-z)/.25)
     return surface * smooth((y-CUT-.035)/.34)
-
-
-def ell(x, y, z, centre, radii):
-    return np.exp(-sum(((a-b)/r)**2 for a, b, r in zip((x, y, z), centre, radii)))
 
 
 def anatomy(v, kind):
@@ -251,66 +229,6 @@ def reptile(v, n):
     transverse = .038*size/.18*smooth(phase/.17)*smooth((1-phase)/.41)
     height = (1-throat)*height + throat*transverse
     return n*(height*skin_mask(v))[:, None]
-
-
-def dragon_scale_size(p):
-    x, y, z = p.T
-    return (.161 + .110*smooth((7.5-y)/1.54) + .127*bell((abs(x)-2.22)/.67)
-            + .12*bell((y-8.86)/.46) - .044*smooth((z-1.58)/1.12))
-
-
-def dragon_skin(m):
-    """Run broad ventral shields down the throat, then grade into smaller facial scales."""
-    v = m.vertices
-    n = normals(m)
-    x, y, z = v.T
-    a = abs(x)
-    # The first dragon's scale centres are fixed in its rest frame. Resampling
-    # the socket changes the vertex count, which would reseed every other scale.
-    half = np.loadtxt(Path(__file__).with_name("dragon_scales.csv"), delimiter=",")
-    seeds = np.vstack([half, half[half[:, 0] > 0]*[-1, 1, 1]])
-    scale = mosaic(v, dragon_scale_size, seeds)
-    # Leave the mouth, the eyes and the ends of the spines clear.
-    orbit = ell(a,y,z,(.73,8.313,1.425),(.396,.278,.419))
-    mask = smooth((9.47-y)/.55)*smooth((1.077-a)/.33 + np.maximum(7.02-y,0)/.64)
-    mask *= smooth((z+.94)/.52)*smooth((.53-orbit)/.47)
-    muzzle = smooth((z-1.1)/.48)
-    mask *= 1 - smooth((y-8.48)/.31)*smooth((.58-z)/.41)
-    mask *= 1 - muzzle*bell((y-7.57)/.34)
-    mask *= 1 - smooth((z-2.31)/.35)
-    mask *= 1 - muzzle*smooth((7.37-y)/.27)
-    mask *= 1 - smooth((y-6.99)/.26)*smooth((.69-z)/.42)*smooth((a-.81)/.26)
-    # A change of direction at the clavicles separates the throat and mantle.
-    mantle = smooth((6.8-y)/.83)
-    row = (-y - .31*a - .13*z+.058*np.sin(3.46*a - .92*z))/.243
-    plates = shingles((x+.049*np.sin(2.1*x+2*y))/.43, row)
-    h = 1.08*scale*mask*(1-.80*mantle) + .064*plates*mantle
-    throat = smooth((.65+.31*mantle-a)/.234)*smooth((z-.32)/.48)*smooth((7.49-y)/.52)
-    throat *= smooth((1.7-z)/.32)
-    phase = ((y-.265*np.hypot(x,.12))/.324) % 1
-    shield = (.089-.038*phase)*smooth(phase/.19)*smooth((1-phase)/.29)
-    h = h*(1-throat) + shield*throat
-    # A central seam of ridged scales continues forward to the nasal horn.
-    nose = smooth((z-1.83)/.60)*smooth((8.38-y)/.28)*smooth((y-7.64)/.27)
-    nose *= smooth((.306-a)/.147)*smooth((3.12-z)/.12)
-    h += .024*shingles(x/.14, (y-z)/.105)*nose
-    h *= 1 - smooth((z-1.54)/.38)*smooth((7.25-y)/.22)
-    m.vertices += n*(h*smooth((y-CUT-.025)/.18))[:, None]
-    return m
-
-
-def shingles(u, down):
-    """The exposed arc of each scale lies over the gap between the two below."""
-    row = np.floor(down)
-    along = down-row
-    across = 2*abs((u-.5*row+.5) % 1 - .5)
-    under = along > 1-across**2
-    along = np.where(under, along-1, along)
-    across = np.where(under, 1-across, across)
-    edge = 1-across**2-along
-    root = along+(1-across)**2
-    lap = smooth(root/.50)*smooth(edge/.22)
-    return lap*(.56+.36*along+.12*bell((edge-.25)/.21))
 
 
 def aquatic(v, n):
@@ -543,12 +461,12 @@ def retriangulate(m):
     return m
 
 
-def variant(base, kind):
+def variant(base, kind, *, scales=1., plates=1., horns=1.):
     if kind == "human":
         return base
     if kind == "dragon":
         from dragon_head import dragon
-        return dragon_skin(dragon(base))
+        return dragon_layers(dragon(base), CUT).apply(scales, plates, horns)
     detail = mesh_of(solid(base).refine_to_length(.018))
     v = detail.vertices
     n = normals(detail)
@@ -574,11 +492,11 @@ def variant(base, kind):
     return retriangulate(compact(mesh_of(outside[0])))
 
 
-def study(folder, kinds):
+def study(folder, kinds, *, scales=1., plates=1., horns=1.):
     folder.mkdir(parents=True, exist_ok=True)
     base = bust()
     for kind in kinds:
-        m = variant(base, kind)
+        m = variant(base, kind, scales=scales, plates=plates, horns=horns)
         path = folder / (kind+".stl")
         write_stl(m.translated((0, -CUT, 0)).transform(po.MH_TO_Z_UP).scaled(MM), path)
         proof = read_stl(path)
@@ -599,7 +517,13 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("out", type=Path)
     cli.add_argument("kinds", nargs="*", help=", ".join(KINDS))
+    cli.add_argument("--dragon-scales", type=float, default=1., help="Face and neck scutes, from 0 to 1")
+    cli.add_argument("--dragon-plates", type=float, default=1., help="Chest and throat plates, from 0 to 1")
+    cli.add_argument("--dragon-horns", type=float, default=1., help="Horn and spur grooves, from 0 to 1")
     args = cli.parse_args()
     if not set(args.kinds).issubset(KINDS):
         cli.error("Choose from " + ", ".join(KINDS))
-    study(args.out, args.kinds or KINDS)
+    if not all(0. <= value <= 1. for value in (args.dragon_scales, args.dragon_plates, args.dragon_horns)):
+        cli.error("Dragon relief values must be between 0 and 1.")
+    study(args.out, args.kinds or KINDS, scales=args.dragon_scales,
+          plates=args.dragon_plates, horns=args.dragon_horns)

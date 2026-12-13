@@ -71,6 +71,38 @@ records the original 596 scale centres on one half of the head and shoulders,
 including the midline. The builder reflects the centres off the midline to
 cover the other side. The reptilian study still places its scales procedurally.
 
+### Adjusting the dragon's surface
+
+The earlier brow and cheek scales blended into one another. In the revised
+sculpt, each plate has a narrow bevel at its boundary. A raised centre line
+continues down the snout, and the lower jaw has a row of shields below the
+teeth. The shoulders have pointed overlapping tips. The throat has broad
+bands with a narrower lip. The horn grooves follow the bend of each horn.
+
+![Before and after in matching clay, with the same cameras and lighting.](images/species_dragon_relief.jpg)
+
+The three controls run from 0 to 1. Each starts at 1. Zero removes the extra
+relief on that layer. The underlying horns, teeth and recessed eyes remain.
+In the Blender study, select the dragon and open **Object Data Properties**
+and **Shape Keys**. The STL contains the full relief as a single solid.
+
+| Blender shape key | Study option | What changes |
+| --- | --- | --- |
+| Face and neck scales | `--dragon-scales` | The scale bevels, bridge, nostril rims and lower jaw shields. |
+| Throat and shoulder plates | `--dragon-plates` | The overlapping shoulder scales and throat bands. |
+| Horn and spur grooves | `--dragon-horns` | The growth rings and lengthwise ridges on the horns and cheek spurs. |
+
+The numbers below each render follow the order in the table.
+
+![Low, intermediate and full relief with the same bust and camera.](images/species_dragon_controls.jpg)
+
+`tools/scale_relief.py` samples each layer at the ends and midpoint of each
+mesh edge. When the straight edge would miss a detail by more than 0.0135 mm
+at display size, both triangles sharing that edge split at the midpoint.
+The split decisions use all three layers at full strength, so moving a slider
+keeps the same vertex indices. Relief fades in tight creases where raising the
+surface could make adjacent scales cross.
+
 ## Rebuilding the comparison
 
 The study uses the usual MakeHuman assets. SciPy supplies the scale search and
@@ -81,6 +113,7 @@ Run the asset fetch only if the assets are missing.
 python -m pip install -e . scipy manifold3d==3.5.1
 python tools/fetch_makehuman_assets.py
 python tools/species_study.py out/species
+python tools/species_study.py out/intermediate dragon --dragon-scales .62 --dragon-plates .54 --dragon-horns .80
 ```
 
 Optional names after the output folder select individual studies. They are
@@ -94,8 +127,9 @@ is geometry.
 Each revised bust exported as one closed shell with no through holes. The Blender
 audit found no boundary edges, nonmanifold edges, inconsistent winding or degenerate
 faces. A separate check found no intersections between nonadjacent triangles.
-The three humanoid busts are 57.14 mm wide. The dragon is 56.15 mm wide after
-resampling the shoulders.
+The three humanoid busts are 57.14 mm wide. The dragon is 56.13 mm wide at
+full relief. All eight combinations of the three controls at their endpoints
+and two intermediate combinations passed the intersection check.
 
 The last two columns estimate the fraction of the surface thinner than 0.3 mm.
 For each file, 30,000 inward rays started at triangle centres sampled in proportion
@@ -108,10 +142,12 @@ shoulders on a 32 mm human.
 | Reptilian | 41.18 mm | 701,840 | 0.53% | 8.72% |
 | Aquatic | 45.16 mm | 707,206 | 0.73% | 13.12% |
 | Lynx | 44.27 mm | 714,224 | 2.05% | 12.97% |
-| Dragon | 49.79 mm | 455,632 | 0.03% | 2.75% |
+| Dragon | 49.79 mm | 621,822 | 0.23% | 4.55% |
 
-All four have some samples below 0.2 mm even at display size. The dragon had
-three, compared with 159 on the lynx. This check estimates local thickness and
+All four have some samples below 0.2 mm even at display size. The revised dragon
+had 19, including 13 on the shoulders. The previous dragon had three. Reducing
+the height of the shoulder edges brought this down from 87 in the sharpest trial.
+This check estimates local thickness and
 does not establish how well shallow relief will resolve. No physical print was made.
 A miniature version would need coarser scales, thicker fin edges and fewer exposed
 fur tips. The studies use one donor and one pose. Other proportions and moving
