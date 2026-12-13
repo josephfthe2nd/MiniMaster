@@ -103,6 +103,52 @@ The split decisions use all three layers at full strength, so moving a slider
 keeps the same vertex indices. Relief fades in tight creases where raising the
 surface could make adjacent scales cross.
 
+### Trying different dragon heads
+
+Run `python tools/dragon_studio.py` from the repository after the setup below.
+The window uses Tkinter. Start with **Original**, **Ram** or **Crown** and
+choose the horns, crest and scales separately. Turn to **Side** to see the
+curve of a horn, **Back** to inspect the crest and **Face** to check the
+eyelids and teeth. **Export STL** becomes available once the current preview
+is ready. The window checks the file in millimetres before replacing an
+existing export. It does not save your settings when you close it.
+
+![The study window combines the ram horns, a sail and keeled scales.](images/dragon_studio.png)
+
+![The three presets and their profiles under matching lights.](images/species_dragon_options.jpg)
+
+The swept horns follow the original brow. The upright pair bends inward above
+the skull. The ram horns turn out around the cheek spurs and curl forward.
+Their growth rings follow the same path as the underlying horn. The first
+curl crossed a spur near its tip. Raising the bend opened a gap between them.
+The sail joins the eight dorsal ribs with a thin web. The low crest leaves
+rounded points along the same line.
+
+| Setting | Original | Ram | Crown |
+| --- | --- | --- | --- |
+| `--horn-type` | swept | ram | crown |
+| `--crest-type` | spines | low | sail |
+| `--scale-type` | shield | pebble | keel |
+| `--scale-size` | 1.00 | 0.84 | 1.17 |
+| `--muzzle` | 0 | −0.74 | 0.84 |
+| `--jaw` | 0 | 0.92 | −0.66 |
+| `--brow` | 0 | 0.73 | −0.42 |
+
+Scale size ranges from 0.75 to 1.4. At 1.00 the face uses the original
+landmarks. Other sizes redistribute the scales across the skin, so individual
+seams can move when the horn or crest changes. The shoulder shields overlap
+in rows. Pebble scales continue the irregular cells of the neck onto the
+shoulders. Keeled scales have a raised fold and longer points.
+
+![The scale profiles, spacing and backs of the three presets.](images/species_dragon_textures.jpg)
+
+Changing the types or scale size rebuilds the mesh. Once built, the same mesh
+supports six independent adjustments. The three relief controls start at 1.
+The face controls range from −1 to 1. Higher values lengthen the muzzle,
+widen the jaw and bring the brow forward. The teeth follow the jaw and the
+brow moves above the upper lid. In the Blender comparison each of the three
+busts has these six shape keys. Use the study window to mix types.
+
 ## Rebuilding the comparison
 
 The study uses the usual MakeHuman assets. SciPy supplies the scale search and
@@ -114,13 +160,15 @@ python -m pip install -e . scipy manifold3d==3.5.1
 python tools/fetch_makehuman_assets.py
 python tools/species_study.py out/species
 python tools/species_study.py out/intermediate dragon --dragon-scales .62 --dragon-plates .54 --dragon-horns .80
+python tools/species_study.py out/ram dragon --horn-type ram --crest-type low --scale-type pebble --scale-size .84 --muzzle -.74 --jaw .92 --brow .73
+python tools/species_study.py out/crown dragon --horn-type crown --crest-type sail --scale-type keel --scale-size 1.17 --muzzle .84 --jaw -.66 --brow -.42
 ```
 
 Optional names after the output folder select individual studies. They are
 `human`, `reptile`, `aquatic`, `mammal` and `dragon`. Each produces a binary STL in
-millimetres and a three-view PNG rendered from the reopened file. The pictures on
-this page are Blender 4.4 renders of the STLs in one clay material. All the relief
-is geometry.
+millimetres and a three-view PNG rendered from the reopened file. The study
+window uses MiniMaster's portrait renderer. The clay comparisons use Blender
+4.4 with the reopened STLs. All the relief is geometry.
 
 ## Print checks
 
@@ -142,12 +190,19 @@ shoulders on a 32 mm human.
 | Reptilian | 41.18 mm | 701,840 | 0.53% | 8.72% |
 | Aquatic | 45.16 mm | 707,206 | 0.73% | 13.12% |
 | Lynx | 44.27 mm | 714,224 | 2.05% | 12.97% |
-| Dragon | 49.79 mm | 621,822 | 0.23% | 4.55% |
+| Original dragon | 49.79 mm | 621,822 | 0.23% | 4.55% |
+| Ram dragon | 46.38 mm | 619,044 | 0.07% | 3.26% |
+| Crown dragon | 55.49 mm | 605,730 | 0.25% | 8.17% |
 
-All four have some samples below 0.2 mm even at display size. The revised dragon
-had 19, including 13 on the shoulders. The previous dragon had three. Reducing
-the height of the shoulder edges brought this down from 87 in the sharpest trial.
-This check estimates local thickness and
+One export for each of the 27 horn, crest and scale combinations passed the
+closed solid check and a separate check for intersections between nonadjacent
+triangles. The samples used full relief, alternating facial extremes and
+scale sizes of 0.75, 1 or 1.4. They cover a subset of the slider settings.
+The original dragon still exports byte for byte as before.
+
+Even at display size, the 30,000 rays found 19 samples below 0.2 mm on the
+original dragon, four on Ram and 29 on Crown. Most of Crown's thinnest
+samples were on the shoulders. This check estimates local thickness and
 does not establish how well shallow relief will resolve. No physical print was made.
 A miniature version would need coarser scales, thicker fin edges and fewer exposed
 fur tips. The studies use one donor and one pose. Other proportions and moving

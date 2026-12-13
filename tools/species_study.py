@@ -11,6 +11,7 @@ looking along +Z. Export the base of each upright bust at Z = 0 in millimetres.
 import argparse
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 
 import manifold3d as md
 import numpy as np
@@ -21,7 +22,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from centaur_study import compact, mesh_of, preview, smooth, solid, unit
 from minimaster.character import mhbase, portrait as po
-from scale_relief import bell, ell, normals, shingles, dragon_layers
+from dragon_head import CRESTS, HORNS, dragon
+from scale_relief import DragonStyle, SCALE_TYPES, bell, dragon_layers, ell, normals, scale_centres, shingles
 from minimaster.character.limbgirdle import ellipsoid
 from minimaster.core import hair
 from minimaster.core.mesh import Mesh
@@ -174,32 +176,6 @@ def cell_size(points):
     return size
 
 
-def scale_centres(v, size_at, pins):
-    """Space the scales on one half of the surface and reflect across its midline."""
-    rng = np.random.default_rng(93)
-    candidates = v[(v[:, 0] >= 0) & (v[:, 1] > CUT+.02)]
-    # Poisson spacing in three dimensions covers the shoulders and skull without
-    # a pole or a texture seam. Protect larger cells as the spacing changes.
-    metric = np.array([1., .88, 1.])
-    tree = cKDTree(candidates*metric)
-    ids = tree.query(pins*metric)[1].tolist()
-    sizes = size_at(candidates)
-    locked = np.zeros(len(candidates), bool)
-    for i in ids:
-        locked[tree.query_ball_point(candidates[i]*metric, sizes[i]*.93)] = True
-    for i in rng.permutation(len(candidates)):
-        if locked[i]:
-            continue
-        ids.append(i)
-        nearby = tree.query_ball_point(candidates[i]*metric, sizes[i]*1.32)
-        dist = np.linalg.norm((candidates[nearby]-candidates[i])*metric, axis=1)
-        locked[np.asarray(nearby)[dist < .423*(sizes[nearby]+sizes[i])]] = True
-    pts = candidates[ids].copy()
-    centre = pts[:, 0] < .32*size_at(pts)
-    pts[centre, 0] = 0
-    return np.vstack([pts, pts[~centre]*[-1, 1, 1]])
-
-
 def mosaic(v, size_at, seeds):
     metric = np.array([1., .88, 1.])
     d, j = cKDTree(seeds*metric).query(v*metric, k=3)
@@ -220,7 +196,7 @@ def reptile(v, n):
                      [.63, 8.48, 1.15], [.61, 8.07, 1.18], [.52, 7.99, 1.32],
                      [.397, 7.957, 1.418], [.652, 7.77, 1.02], [.52, 7.70, 1.24],
                      [.555, 7.53, 1.159], [0, 8.79, 1.51], [0, 9.05, 1.29]])
-    height = mosaic(v, cell_size, scale_centres(v, cell_size, pins))
+    height = mosaic(v, cell_size, scale_centres(v, cell_size, pins, CUT))
     size = cell_size(v)
     x, y, z = v.T
     throat = bell(x/.465)*smooth((z-.36)/.36)*smooth((7.18-y)/.38)*smooth((y-5.12)/.61)
@@ -461,12 +437,14 @@ def retriangulate(m):
     return m
 
 
-def variant(base, kind, *, scales=1., plates=1., horns=1.):
+def variant(base, kind, *, style=DragonStyle(), scales=1., plates=1., horns=1.,
+            muzzle=0., jaw=0., brow=0.):
     if kind == "human":
         return base
     if kind == "dragon":
-        from dragon_head import dragon
-        return dragon_layers(dragon(base), CUT).apply(scales, plates, horns)
+        skin = dragon(base, horn=style.horn, crest=style.crest)
+        layers = dragon_layers(skin, CUT, style)
+        return layers.apply(scales, plates, horns, muzzle=muzzle, jaw=jaw, brow=brow)
     detail = mesh_of(solid(base).refine_to_length(.018))
     v = detail.vertices
     n = normals(detail)
@@ -492,25 +470,36 @@ def variant(base, kind, *, scales=1., plates=1., horns=1.):
     return retriangulate(compact(mesh_of(outside[0])))
 
 
-def study(folder, kinds, *, scales=1., plates=1., horns=1.):
-    folder.mkdir(parents=True, exist_ok=True)
-    base = bust()
-    for kind in kinds:
-        m = variant(base, kind, scales=scales, plates=plates, horns=horns)
-        path = folder / (kind+".stl")
-        write_stl(m.translated((0, -CUT, 0)).transform(po.MH_TO_Z_UP).scaled(MM), path)
-        proof = read_stl(path)
+def export_bust(m, path):
+    """Only replace an existing file once the upright STL passes its checks."""
+    with TemporaryDirectory(dir=path.parent) as temp:
+        target = Path(temp) / path.name
+        write_stl(m.translated((0, -CUT, 0)).transform(po.MH_TO_Z_UP).scaled(MM), target)
+        proof = read_stl(target)
         report = proof.integrity_report()
         # Each bust has a solid base and no intended through holes. A handle
         # here can mean a gap under a fur lock, behind a tooth or in the crest.
         printed = solid(proof)
         if not (report["watertight"] and report["outward"] and len(printed.decompose()) == 1
                 and printed.genus() == 0):
-            raise ValueError(f"{kind} failed the STL check. {report}")
+            raise ValueError(f"{path.name} failed the STL check. {report}")
+        target.replace(path)
+        return proof
+
+
+def study(folder, kinds, **options):
+    folder.mkdir(parents=True, exist_ok=True)
+    base = bust()
+    for kind in kinds:
+        m = variant(base, kind, **options)
+        proof = export_bust(m, folder / (kind+".stl"))
         print(f"{kind} has {len(proof.faces):,} triangles. Size in mm {np.ptp(proof.vertices, axis=0)}", flush=True)
         reopened = proof.scaled(1/MM).transform(po.MH_TO_Z_UP.T).translated((0, CUT, 0))
+        centre, radius = [0, 7.57, .32], 3.49
+        if kind == "dragon":
+            centre, radius = [0, 7.95, .34], 3.90
         preview(folder/(kind+".png"), reopened, [(0, 5), (53, 8), (122, 8)],
-                [0, 7.57, .32], 3.49, (640, 550))
+                centre, radius, (640, 550))
 
 
 if __name__ == "__main__":
@@ -520,10 +509,24 @@ if __name__ == "__main__":
     cli.add_argument("--dragon-scales", type=float, default=1., help="Face and neck scutes, from 0 to 1")
     cli.add_argument("--dragon-plates", type=float, default=1., help="Chest and throat plates, from 0 to 1")
     cli.add_argument("--dragon-horns", type=float, default=1., help="Horn and spur grooves, from 0 to 1")
+    cli.add_argument("--horn-type", choices=HORNS, default="swept")
+    cli.add_argument("--crest-type", choices=CRESTS, default="spines")
+    cli.add_argument("--scale-type", choices=SCALE_TYPES, default="shield")
+    cli.add_argument("--scale-size", type=float, default=1., help="Scale spacing, from 0.75 to 1.4")
+    cli.add_argument("--muzzle", type=float, default=0., help="Short (-1) to long (1)")
+    cli.add_argument("--jaw", type=float, default=0., help="Narrow (-1) to wide (1)")
+    cli.add_argument("--brow", type=float, default=0., help="Light (-1) to prominent (1)")
     args = cli.parse_args()
     if not set(args.kinds).issubset(KINDS):
         cli.error("Choose from " + ", ".join(KINDS))
     if not all(0. <= value <= 1. for value in (args.dragon_scales, args.dragon_plates, args.dragon_horns)):
         cli.error("Dragon relief values must be between 0 and 1.")
-    study(args.out, args.kinds or KINDS, scales=args.dragon_scales,
-          plates=args.dragon_plates, horns=args.dragon_horns)
+    if not all(-1. <= value <= 1. for value in (args.muzzle, args.jaw, args.brow)):
+        cli.error("Dragon face settings must be between -1 and 1.")
+    try:
+        style = DragonStyle(args.horn_type, args.crest_type, args.scale_type, args.scale_size)
+    except ValueError as exc:
+        cli.error(str(exc))
+    study(args.out, args.kinds or KINDS, style=style, scales=args.dragon_scales,
+          plates=args.dragon_plates, horns=args.dragon_horns,
+          muzzle=args.muzzle, jaw=args.jaw, brow=args.brow)

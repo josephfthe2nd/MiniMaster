@@ -8,15 +8,28 @@ from minimaster.character import mhbase
 
 
 @pytest.mark.skipif(not mhbase.available(), reason="CC0 MakeHuman assets not fetched")
-def test_dragon_eyes_sit_behind_both_lids(tmp_path, monkeypatch):
+@pytest.mark.parametrize("style,face", [
+    ((), (0, 0, 0)),
+    (("ram", "low", "pebble", .75), (-1, 1, 1)),
+    (("crown", "sail", "keel", 1.4), (1, -1, -1)),
+])
+def test_dragon_eyes_sit_behind_both_lids(tmp_path, monkeypatch, style, face):
     pytest.importorskip("scipy")
     pytest.importorskip("manifold3d")
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "tools"))
     import species_study as study
     from dragon_head import eye_frame
 
-    study.study(tmp_path, ["dragon"])
+    muzzle, jaw, brow = face
+    study.study(tmp_path, ["dragon"], style=study.DragonStyle(*style), muzzle=muzzle, jaw=jaw, brow=brow)
     mesh = study.read_stl(tmp_path / "dragon.stl")
+    if not style:
+        assert len(mesh.faces) == 621822
+    if style and style[0] == "crown":
+        assert mesh.vertices[:, 2].max() > 54
+    if style and style[0] == "ram":
+        horns = mesh.vertices[mesh.vertices[:, 2] > 26]
+        assert np.max(abs(horns[:, 0])) > 20
     head = study.solid(mesh.scaled(1/study.MM).transform(study.po.MH_TO_Z_UP.T)
                        .translated((0, study.CUT, 0)))
     origin, along, up, normal = eye_frame()

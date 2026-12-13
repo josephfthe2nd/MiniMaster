@@ -25,6 +25,21 @@ SPURS = [
 
 
 HORN_RINGS = 16
+# Each pair grows from the same ridge above the orbit. The ram horns swing
+# outboard of the cheek spurs before turning forward beside the jaw.
+HORNS = {
+    "swept": (HORN, HORN_RINGS),
+    "crown": (HORN[:4] + [
+        (.896, 9.48, -.037, .246), (.928, 10.056, -.32, .192),
+        (.788, 10.58, -.327, .111), (.687, 11.092, -.083, .034)], 14),
+    "ram": (HORN[:3] + [
+        (.864, 9.112, .43, .338), (1.128, 9.538, -.071, .348),
+        (1.517, 9.708, -.648, .314), (1.804, 9.311, -1.176, .274),
+        (1.927, 8.642, -1.363, .236), (1.99, 8.104, -1.136, .194),
+        (2.019, 7.912, -.659, .144), (2.17, 8.06, -.196, .096),
+        (2.318, 8.445, .063, .039)], 23),
+}
+CRESTS = ("spines", "sail", "low")
 NOSTRIL = (.458, 8.17, 2.77)
 NARIS_RADII = (.151, .093, .186)
 
@@ -224,7 +239,38 @@ def orbit(field):
     d += fade*(merge(skin, globe, .016)-d)
 
 
-def dragon(donor, step=.021):
+def dorsal_crest(field, style):
+    """Join the crown to the nape, changing the exposed spines and the web between them."""
+    if style not in CRESTS:
+        raise ValueError(f"Unknown crest style {style!r}")
+    roots = [(9.1,.38),(8.98,-.04),(8.72,-.37),(8.24,-.53),
+             (7.78,-.56),(7.27,-.65),(6.8,-.73),(6.34,-.78)]
+    tips = []
+    for i, (y, z) in enumerate(roots):
+        r = .40+.30*np.sin(np.pi*i/8)
+        if style == "low":
+            field.ridge([(0,y,z,.202), (0,y+.238,z-r*.58,.098)], .116, (.84,1,1))
+        elif style == "sail":
+            angle = .49+.132*i
+            length = .53+.91*np.sin(np.pi*(i+.4)/8)
+            tip = (y+length*np.cos(angle), z-length*np.sin(angle))
+            tips.append(tip)
+            field.ridge([(0,y,z,.205), (0,.5*(y+tip[0]),.5*(z+tip[1]),.132),
+                         (0,*tip,.036)], .065, (.98,1,1))
+        else:
+            field.ridge([(0,y,z,.222), (0,y+.22,z-r*.52,.132),
+                         (0,y+.407,z-r,.027)], .084, (.63,1,1))
+    if tips:
+        # The web dips between the ribs and tapers towards the free edge.
+        for i in range(len(tips)-1):
+            for t in np.linspace(0, 1, 13):
+                root = (1-t)*np.array(roots[i]) + t*np.array(roots[i+1])
+                end = (1-t)*np.array(tips[i]) + t*np.array(tips[i+1])
+                outer = root + (.92-.14*np.sin(np.pi*t))*(end-root)
+                field.ridge([(0,*root,.125), (0,*outer,.062)], .018, (.62,1,1))
+
+
+def dragon(donor, step=.021, *, horn="swept", crest="spines"):
     field = Volume(step)
     field.shoulders(donor)
     # Neck, underside of the jaw and the base of the skull.
@@ -258,15 +304,11 @@ def dragon(donor, step=.021):
                  (0, 8.635, 2.54, .029)], .092, (.81,1,1))
     field.ridge([(0, 7.258, 2.456, .167), (0, 7.022, 2.35, .129),
                  (0, 6.78, 2.081, .031)], .076)
-    # Load-bearing brow and a pair of swept, ringed horns.
-    field.ridge(HORN, .116, rings=HORN_RINGS)
+    # The brow supports the horns even when their tips turn downwards.
+    path, rings = HORNS[horn]
+    field.ridge(path, .116, rings=rings)
     field.ridge(SPURS[2], .113)
-    # Dorsal crest, continuing behind the jaw towards the shoulder blades.
-    for i,(y,z) in enumerate([(9.1,.38),(8.98,-.04),(8.72,-.37),(8.24,-.53),
-                              (7.78,-.56),(7.27,-.65),(6.8,-.73),(6.34,-.78)]):
-        r = .40+.30*np.sin(np.pi*i/8)
-        field.ridge([(0,y,z,.222), (0,y+.22,z-r*.52,.132),
-                     (0,y+.407,z-r,.027)], .084, (.63,1,1))
+    dorsal_crest(field, crest)
     # Continue the cheek and brow into the temple.
     field.ridge([(.506,8.15,1.589,.051), (.686,8.123,1.421,.07),
                  (.878,8.201,1.17,.089), (.946,8.31,.854,.094)], .068)

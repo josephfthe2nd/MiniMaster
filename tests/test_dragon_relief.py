@@ -34,6 +34,35 @@ def test_shared_bevel_edges_split_without_holes_or_reversed_faces(relief):
         assert mesh.is_watertight and mesh.volume() == pytest.approx(1/6)
 
 
+def test_face_controls_have_distinct_targets_and_keep_the_socket_fixed(relief):
+    from minimaster.core.mesh import Mesh
+    from dragon_head import eye_frame
+
+    origin, along, up, normal = eye_frame()
+    points = np.array([[.3, 8., 3.], [.52, 7.5, 1.45], origin+.31*up+.12*normal,
+                       origin+.12*normal, origin+.129*up, [1., 5., .21]])
+    points = np.vstack([points, points*[-1, 1, 1]])
+    mesh = Mesh(points, np.array([[0, 1, 2]]))
+    layers = relief.Relief(mesh, np.zeros((len(points), 3, 3)))
+    delta = layers.apply(muzzle=1, jaw=1, brow=1).vertices - points
+    assert delta[0, 2] > .4 and delta[1, 0] > .1 and delta[2] @ normal > .1
+    assert np.allclose(delta[3:6], 0)
+    assert np.allclose(delta[:6]*[-1, 1, 1], delta[6:])
+    assert np.allclose(layers.apply(muzzle=-1, jaw=-1, brow=-1).vertices, points-delta)
+    for key in ("muzzle", "jaw", "brow"):
+        with pytest.raises(ValueError):
+            layers.apply(**{key: -1.1})
+
+
+def test_dragon_options_reject_unknown_types_and_unsupported_spacing(relief):
+    for key in ("horn", "crest", "scale"):
+        with pytest.raises(ValueError):
+            relief.DragonStyle(**{key: "unknown"})
+    for size in (.74, 1.41, np.nan):
+        with pytest.raises(ValueError):
+            relief.DragonStyle(size=size)
+
+
 @pytest.mark.skipif(not mhbase.available(), reason="CC0 MakeHuman assets not fetched")
 def test_dragon_relief_is_independent_and_clears_the_eyes(relief):
     import species_study as study

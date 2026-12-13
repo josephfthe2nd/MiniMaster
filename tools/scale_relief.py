@@ -13,9 +13,27 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 from centaur_study import section, smooth
-from dragon_head import HORN, HORN_RINGS, NOSTRIL, NARIS_RADII, SPURS, nostril_frame
+from dragon_head import CRESTS, HORNS, NOSTRIL, NARIS_RADII, SPURS, eye_frame, nostril_frame
 from minimaster.character import shading as sh
 from minimaster.core.mesh import Mesh
+
+
+SCALE_TYPES = ("shield", "pebble", "keel")
+
+
+@dataclass(frozen=True)
+class DragonStyle:
+    """These choices change the mesh. Dimensions and relief can vary on that mesh."""
+    horn: str = "swept"
+    crest: str = "spines"
+    scale: str = "shield"
+    size: float = 1.
+
+    def __post_init__(self):
+        if self.horn not in HORNS or self.crest not in CRESTS or self.scale not in SCALE_TYPES:
+            raise ValueError(f"Unknown dragon style {self!r}")
+        if not .75 <= self.size <= 1.4:
+            raise ValueError("Dragon scale size must be between 0.75 and 1.4.")
 
 
 def bell(t):
@@ -59,19 +77,46 @@ def shingles(u, down):
     return lap*(.56+.36*along+.12*bell((edge-.25)/.21))
 
 
+def scale_centres(v, size_at, pins, cut):
+    """Space the scales on one half of the surface and reflect across its midline."""
+    rng = np.random.default_rng(93)
+    candidates = v[(v[:, 0] >= 0) & (v[:, 1] > cut+.02)]
+    # Poisson spacing in three dimensions covers the shoulders and skull without
+    # a pole or a texture seam. Protect larger cells as the spacing changes.
+    metric = np.array([1., .88, 1.])
+    tree = cKDTree(candidates*metric)
+    ids = tree.query(pins*metric)[1].tolist()
+    sizes = size_at(candidates)
+    locked = np.zeros(len(candidates), bool)
+    for i in ids:
+        locked[tree.query_ball_point(candidates[i]*metric, sizes[i]*.93)] = True
+    for i in rng.permutation(len(candidates)):
+        if locked[i]:
+            continue
+        ids.append(i)
+        nearby = tree.query_ball_point(candidates[i]*metric, sizes[i]*1.32)
+        dist = np.linalg.norm((candidates[nearby]-candidates[i])*metric, axis=1)
+        locked[np.asarray(nearby)[dist < .423*(sizes[nearby]+sizes[i])]] = True
+    pts = candidates[ids].copy()
+    centre = pts[:, 0] < .32*size_at(pts)
+    pts[centre, 0] = 0
+    return np.vstack([pts, pts[~centre]*[-1, 1, 1]])
+
+
 def dragon_scale_size(p):
     x, y, z = p.T
     return (.161 + .110*smooth((7.5-y)/1.54) + .127*bell((abs(x)-2.22)/.67)
             + .12*bell((y-8.86)/.46) - .044*smooth((z-1.58)/1.12))
 
 
-def horn_detail(v):
+def horn_detail(v, horn):
     """Crosswise growth steps and lengthwise flutes follow the horn's centreline."""
     x, y, z = v.T
-    use = (y>8.55) & (z<1.21) & (abs(x)>.33)
+    use = ((y>8.55) | ((abs(x)>1.55) & (y>7.5))) & (z<1.21) & (abs(x)>.33)
     q = v[use].copy()
     q[:, 0] = abs(q[:, 0])
-    rows = np.array(HORN)
+    points, rings_per_horn = HORNS[horn]
+    rows = np.array(points)
     arc = np.r_[0., np.cumsum(np.linalg.norm(np.diff(rows[:, :3], axis=0), axis=1))]
     dist = np.linspace(0., arc[-1], 420)
     path = section(np.column_stack((arc, rows)), dist)
@@ -86,25 +131,36 @@ def horn_detail(v):
     b /= np.linalg.norm(b, axis=1, keepdims=True)
     theta = np.arctan2(np.sum(delta*b, axis=1), np.sum(delta*np.cross(b, axial), axis=1))
     width = path[j, 3]
-    phase = (HORN_RINGS*t+.79+.119*np.cos(theta+.44)+.044*np.sin(3*theta-4*t)) % 1
+    phase = (rings_per_horn*t+.79+.119*np.cos(theta+.44)+.044*np.sin(3*theta-4*t)) % 1
     lip = smooth(phase/.78)*smooth((1-phase)/.202)
     lip -= .17*bell((phase-.954)/.045)
     rings = (lip-.45)*.25*smooth((.965-t)/.21)
     flute = .066*np.cos(4*theta+4*t) - .085*(.5+.5*np.cos(7*theta+10*t+.79*np.sin(t*10+3*theta)))**6
     amount = smooth((t-.294)/.144)*smooth((.985-t)/.14)*smooth((1.5-np.linalg.norm(delta, axis=1)/width)/.38)
+    if horn == "ram":
+        # The thicker curl already has prominent growth rings in the underlying volume.
+        rings *= .48
+        amount *= smooth((1.33-np.linalg.norm(delta, axis=1)/width)/.22)
     height = np.zeros(len(v))
     height[use] = width*(rings+flute*(1-.44*lip))*amount
     return height
 
 
-def scutes(v):
-    """The nearest faces of the scale cells determine the thickness of each bevel."""
+def dragon_centres(v, cut, size):
+    """Retain the original layout at unit size. Respace once per mesh at other sizes."""
     seeds = np.loadtxt(Path(__file__).with_name("dragon_scales.csv"), delimiter=",")
-    seeds = np.vstack([seeds, seeds[seeds[:, 0]>0]*[-1, 1, 1]])
+    if size == 1:
+        return np.vstack([seeds, seeds[seeds[:, 0]>0]*[-1, 1, 1]])
+    # The first twelve landmarks locate the midline, brow, cheek and shoulder.
+    return scale_centres(v, lambda p: size*dragon_scale_size(p), seeds[:12], cut)
+
+
+def scutes(v, seeds, style):
+    """The nearest faces of the scale cells determine the thickness of each bevel."""
     metric = np.array([1., .88, 1.])
     d, j = cKDTree(seeds*metric).query(v*metric, k=5)
     delta = v-seeds[j[:, 0]]
-    size = dragon_scale_size(v)
+    size = dragon_scale_size(v)*style.size
     # Measure distance to the bisectors in the same metric as the seed search.
     span = np.linalg.norm((seeds[j[:, 1:]] - seeds[j[:, :1]])*metric, axis=2)
     edge = ((d[:, 1:]**2 - d[:, :1]**2)/np.maximum(2*span, 1e-5)).min(axis=1)
@@ -115,14 +171,25 @@ def scutes(v):
     tilt = np.clip((-delta[:, 1]+.63*delta[:, 2])/size, -.46, .46)
     keel = bell((delta[:, 0]+.3*delta[:, 1]*np.sign(x))/(.132*size))
     slope = smooth(.69+tilt)
+    if style.scale == "pebble":
+        # Roll the corners into the seams and keep a small convex crown.
+        dome = bell(d[:, 0]/(.54*size))
+        return size*(-.038 + smooth(edge/(.23*size))*(.042+.205*dome))
+    if style.scale == "keel":
+        return size*(-.053 + bevel*(.045+.114*slope+.123*keel*(.52+slope)))
     return size*(-.053 + bevel*(.074+.09*slope+.059*crown+.058*keel))
 
 
-def armoured_rows(x, y, z):
+def armoured_rows(x, y, z, style):
     """Raised leading bevel, shallow root and a small keel on the shoulder."""
     a = abs(x)
-    down = (-y-.31*a-.13*z+.058*np.sin(3.46*a-.92*z))/.243
-    u = (x+.056*np.sin(2.1*x+2*y)+.029*x*z)/.409
+    down = (-y-.31*a-.13*z+.058*np.sin(3.46*a-.92*z))/(.243*style.size)
+    u = (x+.056*np.sin(2.1*x+2*y)+.029*x*z)/(.409*style.size)
+    if style.scale == "keel":
+        # Long, narrow scales fold into a sharp centre line before the tip.
+        s, t, edge, root = _overlap(u*1.29, down*.81, 1.07)
+        ramp = smooth(edge/.23)*smooth(root/.32)
+        return -.010 + ramp*(.019+.022*t+.053*(1-s)**2+.016*bell(s/.22))
     # The shoulder shields come to a sharper point than the round fish scales.
     s, t, edge, root = _overlap(u, down, 1.30)
     ramp = smooth(edge/.216)*smooth(root/.275)
@@ -179,7 +246,7 @@ def spur_detail(v):
     return h
 
 
-def heights(v, cut):
+def heights(v, cut, style, seeds):
     """Compute the three relief heights on the bare skin, before any displacement."""
     x, y, z = v.T
     a = abs(x)
@@ -197,11 +264,12 @@ def heights(v, cut):
     mask *= 1-bell((y-8.29)/.27)*smooth((a-.76)/.19)
     # Carry the smaller neck scales into the rows along the collarbones.
     mantle = smooth((6.93-y)/.93)
-    scales = 1.12*scutes(v)*mask*(1-mantle)
-    plates = armoured_rows(x, y, z)*mantle
+    cells = scutes(v, seeds, style)
+    scales = 1.12*cells*mask*(1-mantle)
+    plates = (cells if style.scale == "pebble" else armoured_rows(x, y, z, style))*mantle
     throat = smooth((.675+.346*mantle-a)/.162)*smooth((z-.32)/.48)*smooth((7.49-y)/.52)
     throat *= smooth((1.7-z)/.32)
-    phase = ((y-.305*np.hypot(x, .081))/.324) % 1
+    phase = ((y-.305*np.hypot(x, .081))/(.324*style.size)) % 1
     rim = smooth(phase/.15)*smooth((1-phase)/.27)
     profile = (.12-.053*phase+.016*bell((phase-.162)/.074)
                + .037*bell(x/.181)-.013*bell((phase-.32)/.064))
@@ -217,8 +285,26 @@ def heights(v, cut):
     # Leave a collar around the shoulder spurs, and smooth tips.
     fade *= 1-smooth((y+.54*a-6.45)/.44)*smooth((a-1.10)/.40)*smooth((.47-z)/.65)
     fade *= smooth((y-cut-.05)/.23)
-    horns = spur_detail(v)*fade + horn_detail(v)
+    horns = spur_detail(v)*fade + horn_detail(v, style.horn)
     return np.column_stack((scales*fade, plates*fade, horns))
+
+
+def face_offsets(v):
+    """Move the tooth row with the jaw and build the brow above the upper lid."""
+    x, y, z = v.T
+    offsets = np.zeros((len(v), 3, 3))
+    # Leave the eye and hinge in place. Keep the nostril round at the far end.
+    offsets[:, 0, 2] = .436*smooth((z-1.91)/.924)
+    jaw = smooth((8.08-y)/.44)*smooth((y-6.75)/.57)*smooth((z-.32)/.82)
+    offsets[:, 1, 0] = .235*x*jaw
+    origin, along, up, normal = eye_frame()
+    q = np.column_stack((abs(x), y, z))-origin
+    u, h, w = (q @ axis for axis in (along, up, normal))
+    brow = smooth((h-.155)/.152)*smooth((.723-h)/.34)
+    brow *= smooth((.58-abs(u))/.27)*smooth((w+.34)/.38)*smooth(abs(x)/.23)
+    offsets[:, 2] = .135*brow[:, None]*normal
+    offsets[:, 2, 0] *= np.sign(x)
+    return offsets
 
 
 @dataclass
@@ -227,11 +313,17 @@ class Relief:
     base: Mesh
     offsets: np.ndarray  # (vertex, layer, XYZ)
 
-    def apply(self, scales=1., plates=1., horns=1.):
+    def apply(self, scales=1., plates=1., horns=1., *, muzzle=0., jaw=0., brow=0.):
         weights = np.array([scales, plates, horns], dtype=float)
         if not np.all((0 <= weights) & (weights <= 1)):
             raise ValueError("Dragon relief values must be between 0 and 1.")
-        return Mesh(self.base.vertices + np.einsum("ijk, j->ik", self.offsets, weights), self.base.faces)
+        shape = np.array([muzzle, jaw, brow], dtype=float)
+        if not np.all(np.abs(shape) <= 1):
+            raise ValueError("Dragon face settings must be between -1 and 1.")
+        v = self.base.vertices + np.einsum("ijk, j->ik", self.offsets, weights)
+        if np.any(shape):
+            v += np.einsum("ijk, j->ik", face_offsets(self.base.vertices), shape)
+        return Mesh(v, self.base.faces)
 
 
 def split_faces(faces, midpoints):
@@ -252,9 +344,10 @@ def split_faces(faces, midpoints):
     return np.vstack(result)
 
 
-def dragon_layers(mesh, cut):
+def dragon_layers(mesh, cut, style=DragonStyle()):
     """Add detail at the bevels without doubling the resolution of the whole bust."""
     v, f = mesh.vertices, mesh.faces
+    seeds = dragon_centres(v, cut, style.size)
     n = normals(mesh)
     a, b, c = f.T
     edges = np.sort(np.column_stack((np.r_[a, b, c], np.r_[b, c, a])), axis=1)
@@ -273,7 +366,7 @@ def dragon_layers(mesh, cut):
     bound = ring_smooth(bound, f, 2)
 
     def offsets(pts, directions, k):
-        h = heights(pts, cut)
+        h = heights(pts, cut, style, seeds)
         raised = np.maximum(h, 0).sum(axis=1)
         h /= np.cbrt(1+(raised*k/.43)**3)[:, None]
         return h[:, :, None]*directions[:, None, :]
