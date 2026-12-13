@@ -439,6 +439,68 @@ def blend_waist(m):
     m.vertices[mask] = q + smooth((.84-abs(h-16.10))/.42)[:, None]*(target-q)
 
 
+def abdominal_lines(y):
+    """Half-width of the rectus pair and centre of each oblique in front view."""
+    width = .81 - .32*smooth((16.38-y)/2.4) - .058*smooth((y-17.58)/.71)
+    flank = 1.24 - .60*smooth((16.56-y)/2.34)
+    return width, flank
+
+
+def sculpt_front(m):
+    """Carry the human abdomen through the waist and into the equine breast."""
+    _, y, z = m.vertices.T
+    # Apply after the waist projection so the same strokes cross the join.
+    # The forward limit clears the hands. The lateral limit follows the flare
+    # of the chest, keeping the upper arms and the back out of the sculpt.
+    front = (y > 8.6) & (y < 18.55) & (z > 1.96) & (z < 3.82)
+    p = m.vertices[front]
+    x, y, z = p.T
+    a = np.hypot(x, .05)  # soften the mirror line through the sternum
+    extent = 1.62 + .66*smooth((14.7-y)/2.25)
+    weight = smooth((extent-a)/.32) * smooth((z-1.96)/.63) * smooth((3.82-z)/.33)
+
+    def bell(t):
+        return np.exp(-t*t)
+
+    def band(bottom, top, end):
+        return smooth((y-bottom)/end) * smooth((top-y)/end)
+
+    # The rib margins run down and out. The two rectus bellies narrow below
+    # the navel and flatten into the strap muscles above the horse's breast.
+    width, flank = abdominal_lines(y)
+    u = a/width
+    core = band(14.17, 18.48-.39*a, .91)
+    lift = core*(.134*bell((u-.47)/.593) - .034*bell(x/.126) - .027*bell((u-1.07)/.215))
+    # The tendinous intersections tilt slightly and fade at the edges.
+    for height, arc, tilt, depth in [(17.52, .132, -.057, .055), (16.82, -.04, .073, .058),
+                                     (16.08, -.15, -.036, .044)]:
+        rise = y-height-arc*(u-.5)-tilt*x
+        lift -= depth*bell(rise/.147)*bell((u-.50)/.51)
+    lift -= .077*bell(x/.098)*bell((y-16.06)/.152)
+    lift += .04*bell(x/.38)*bell((y-15.64)/.51)
+
+    # The obliques descend from the lower ribs and turn in under the abdomen.
+    lift += .119*bell((a-flank)/.35)*band(14.07, 18.19, 1.33)
+    lift -= .063*bell((y-14.31-.85*a)/.234)*band(14.32, 16.09, .6)
+    lift += .079*bell((y-18.35+.65*a)/.32)*bell((a-1.10)/.41)
+
+    # The neck straps converge above the sternum. The breast then fans out
+    # towards each foreleg with a crease between the breast and shoulder.
+    inner = .16 + .70*smooth((y-12.06)/3.53)
+    outer = .90 + .83*smooth((14.94-y)/3.92)
+    lift += .125*bell((a-inner)/.323)*band(11.78, 15.46, 1.19)
+    lift += .181*bell((a-outer)/.413)*band(9.79, 15.56, 1.55)
+    lift -= .048*bell(x/.26)*band(11.3, 14.73, 1.49)
+    breast = .57 + .32*smooth((12.14-y)/2.35)
+    lift += .195*bell((a-breast)/.70)*band(8.65, 12.52, 1.41)
+    lift -= .082*bell((a-(.43+.52*(12.52-y)))/.274)*band(9.92, 12.94, 1.01)
+    lift -= .067*bell(x/.19)*band(9.18, 12.72, 1.06)
+    # Turn the outer edge of each mass around the flank.
+    p[:, 0] += weight*lift*x*.26
+    p[:, 2] += weight*lift
+    m.vertices[front] = p
+
+
 def preview(out, model, views, centre, radius, size):
     material = sh.Material(base_color="#aca69e", roughness=.76, specular=.20)
     rig = sh.LightRig(key=sh.Light((-.67, .73, .56), "#fff2dc", 1.63),
@@ -500,6 +562,18 @@ def internal_layers(arms):
             angle = np.linspace(.05, 3.03, 17)
             x = side*(1.25+.24*np.sin((y-17.9)*1.35))*np.sin(angle)
             shaft(np.column_stack((x, y-.4*np.sin(angle), 2.11-.69*np.cos(angle))), .046)
+        # Bend each guide along the same centre line as the surface above it.
+        rectus = ellipsoid((0, 16.24, 2.93), np.eye(3), (.30, 1.94, .185), 22, 28)
+        # The outer edge of the oblique wraps away from the front of the ribs.
+        across = unit(np.array([1., 0., -.84*side]))
+        up = np.array([0., 1., 0.])
+        oblique = ellipsoid((0, 16.18, 2.58), [across, up, np.cross(across, up)], (.285, 1.84, .12), 22, 28)
+        width, _ = abdominal_lines(rectus.vertices[:, 1])
+        rectus.vertices[:, 0] += side * .47 * width
+        _, flank = abdominal_lines(oblique.vertices[:, 1])
+        oblique.vertices[:, 0] += side * flank
+        oblique.vertices[:, 2] += .24 * smooth((16.56-oblique.vertices[:, 1])/2.34)
+        flesh.extend((rectus, oblique))
         for (p, axes, radii), _ in muscles(side, joints):
             flesh.append(ellipsoid(p, axes, radii*.91, 16, 24))
         for a, b, r in zip(arm, arm[1:], (.26, .218)):
@@ -562,6 +636,7 @@ def build(out):
         raise ValueError("The torso and horse must form one continuous exterior.")
     m = compact(mesh_of(exterior[0]))
     blend_waist(m)
+    sculpt_front(m)
     # Use the same scale as a 32 mm human. The centaur is taller.
     scale = 32 / 17.5
     path = out/"centaur.stl"
@@ -584,6 +659,7 @@ def build(out):
              bone_faces=bones.faces, muscle_faces=muscle.faces)
     layer_preview(out, m, bones, muscle)
     preview(out/"pose.png", m, [(90, 4), (34, 7), (153, 8)], [0, 11.70, -5.1], 13.6, (613, 635))
+    preview(out/"front.png", m, [(0, 3), (38, 3)], [0, 14.2, 2.4], 5.57, (580, 680))
     preview(out/"waist.png", m, [(0, 4), (74, 6), (125, 14)], [0, 14.6, 1.3], 6.36, (490, 522))
 
 

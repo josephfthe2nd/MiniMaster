@@ -16,8 +16,16 @@ The first side view had a smooth back, but the front looked like a column and th
 end of the rib cage poked through the chest. Moving that end inward made room for the
 pectorals. The two surfaces now share the same cross sections through the waist.
 The union is projected back onto those sections to remove the thin ledge that was
-visible above the shoulders. The slope is easiest to see in the rear view. The front
-still has a long, soft transition below the human ribs.
+visible above the shoulders. The slope is easiest to see in the rear view.
+
+That projection also flattened the abdomen. The front is now shaped after the join,
+so the muscle contours can cross it. The paired abdominal muscles narrow below the
+navel. The obliques curve inward and the horse's pectorals spread out towards the
+forelegs. The first trial left a hard V between the two bodies. Softening the lower
+edges and carrying the diagonal forms farther around the chest kept the connection
+visible from both sides.
+
+![The original and revised abdomen in the same light.](images/centaur_front_comparison.jpg)
 
 ![The front of the chest and the slope of the back into the withers.](images/centaur_waist.jpg)
 
@@ -30,7 +38,7 @@ at the stifle and back at the hock. A slight stagger lets all four feet show in 
 The guides show the direction of the bones and the volume of the principal muscle
 groups. They are static construction geometry. The visible ribs are representative,
 and the study omits small bones and much of the musculature. All 18,552 bone guide
-vertices and 9,996 muscle guide vertices tested inside the skin in this pose.
+vertices and 12,356 muscle guide vertices tested inside the skin in this pose.
 Only the outer surface goes into the STL.
 
 ![The skeleton guides, muscle volumes and exterior from one camera.](images/centaur_layers.jpg)
@@ -41,6 +49,9 @@ The side view follows the standing horse in [Stubbs's muscle plate](https://well
 (`gen_019`) guided the rib cage, hind leg and dock. Cuyer's [front view](https://archive.org/details/artisticanatomyo00cuyeuoft/page/n161)
 and [shoulder](https://archive.org/details/artisticanatomyo00cuyeuoft/page/n195)
 (`limb_008` and `limb_009`) informed the chest cleft and the angle of the upper arm.
+The abdominal guides follow the [external oblique and rectus](https://commons.wikimedia.org/wiki/File:Gray392.png)
+and the [lower rib margin](https://commons.wikimedia.org/wiki/File:Gray397.png)
+in Gray's Anatomy (`limb_085` and `limb_086`).
 The human waist, the turn of the spine and the relative sizes of the two torsos are
 design choices.
 
@@ -56,7 +67,7 @@ python tools/centaur_study.py out/centaur
 ```
 
 The script writes `centaur.stl` in millimetres, reopens it and renders `pose.png`,
-`waist.png` and `layers.png` with the project renderer. The skin and both guide
+`waist.png`, `front.png` and `layers.png` with the project renderer. The skin and both guide
 meshes are also available in `model.npz` in the original Y-up frame. The clay
 images on this page were rendered in Blender 4.4 from the reopened STL. Retaining
 the denser flank mesh removed small triangular marks in the close views.
@@ -67,8 +78,12 @@ form one outward closed shell. The Blender audit found no boundary edges, windin
 errors or degenerate faces. A separate check found no intersections between
 nonadjacent triangles.
 
-This is an anatomical proof. Of 30,000 area-weighted inward rays, 70 measured
-under 0.2 mm and 185 under 0.3 mm, including the first 70. Most of the shortest
+The revision moved 15,506 vertices by at most 0.48 mm at this scale. The back,
+limbs, head and skeleton kept their original positions. An inward ray from the
+centre of each of the 31,653 changed triangles measured at least 0.94 mm.
+
+This is an anatomical proof. Of 30,000 area-weighted inward rays across the whole
+figure, 80 measured under 0.2 mm and 201 under 0.3 mm, including the first 80. Most of the shortest
 samples were on the head. The fingers also have thin sections. There is no base
 or support structure and no physical print has been tested.
 

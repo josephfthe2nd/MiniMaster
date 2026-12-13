@@ -12,6 +12,7 @@ Why it exists: appendages that read as "slapped over the skin" lack the bone, mu
 - Left out because their licence status is unclear: one historical medical photograph of a human caudal appendage (listed as Commons CC-BY-4.0 but the holding collection now says in copyright) and one modern commercial figurine photograph.
 - 328 unique images are listed (357 entries were collected; 27 were the same picture filed under a second region and are noted as "also" on the first entry).
 - The `plume` pass adds 75 more (none of them already listed), 403 in all. Its licences are `PD`, `PD-US` (the twelve book plates: public domain in the United States, published 1906; their author died in 1962, so check before use where the term runs from the author's death), `CC0`, `CC-BY-2.0`, `CC-BY-4.0` and `CC-BY-SA-2.0`.
+- The centaur abdomen study adds two public domain plates from Gray's Anatomy, bringing the total to 405.
 
 ## Key numbers
 
@@ -294,7 +295,7 @@ Columns: ref | title | creator | licence | page | what it shows | numbers record
 | `wing/H26` | Repaired Wing on Winged Victory of Samothrace, Marble, c. 190 BC… | Gary Todd from Xinzheng, China | CC0 | https://commons.wikimedia.org/wiki/File:Repaired_Wing_on_Winged_Victory_of_Samothrace,_Marble,_c._190_BC_(27710948063).jpg | The plaster-restored wing of the Nike seen close: carved feather rows in white plaster above the same long flat attachment… |  |
 | `wing/H27` | Nike of Samothrace-Louvre-Paris371 | Diego Delso | CC-BY-3.0 | https://commons.wikimedia.org/wiki/File:Nike_of_Samothrace-Louvre-Paris371.jpg | Wide view of the Nike of Samothrace: the wing rises from the upper back above the pleated drapery, the torso leans forward… |  |
 
-### Extra limbs, shoulder girdle, hip and limb roots (78)
+### Extra limbs, shoulder girdle, hip and limb roots (80)
 
 | ref | title | creator | licence | page | what it shows | numbers |
 |---|---|---|---|---|---|---|
@@ -376,6 +377,8 @@ Columns: ref | title | creator | licence | page | what it shows | numbers record
 | `limb/limb_082` | Animals: ape, skeleton (item 3460445) | unknown | PD | http://hdl.handle.net/1887.1/item:3460445 | Leiden pencil drawing of an ape skeleton (labelled 'ape, skeleton'), front view: broad shoulders with long clavicles, a deep… |  |
 | `limb/limb_083` | Research Focus, Genetic Conservation - Thylacine Skeleton, Thylacinus… | Photographer: Rodney Start | CC-BY-4.0 | https://collections.museumsvictoria.com.au/specimens/131539 | Museums Victoria photograph of a mounted thylacine skeleton: a dog-like quadruped with the scapula lying high on the front… |  |
 | `limb/limb_084` | Articulated Skeleton - American Beaver, Castor canadensis | Photographer: Rodney Start | CC-BY-4.0 | https://collections.museumsvictoria.com.au/specimens/139095 | Museums Victoria mounted beaver skeleton: short humerus, scapula on the front of the thorax, and heavy pelvis/hind legs; a… |  |
+| `limb/limb_085` | Gray's Anatomy, figure 392 | Henry Vandyke Carter | PD | https://commons.wikimedia.org/wiki/File:Gray392.png | The oblique wraps around the side of the waist. The short divisions across the rectus vary in tilt and stop at its edge. |  |
+| `limb/limb_086` | Gray's Anatomy, figure 397 | Henry Vandyke Carter | PD | https://commons.wikimedia.org/wiki/File:Gray397.png | The lower ribs slope away from the midline. The exposed abdominal layers help locate the edge of the rectus beneath the ribs. |  |
 
 ### Feathered wings and single feathers (75)
 
