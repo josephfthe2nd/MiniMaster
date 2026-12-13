@@ -6,13 +6,14 @@ Why it exists: appendages that read as "slapped over the skin" lack the bone, mu
 
 ## How to read it
 
-- Ids are `region/id`; the region names the collection pass (tail, horn, wing, limb, skin, general, and `plume` for the later pass on feathered wings and single feathers). The horn and wing passes both use A01.. and H01.., so always include the region.
+- Ids are `region/id`; the region names the collection pass (tail, horn, wing, limb, skin, general, `plume` for feathered wings and single feathers, and `species` for the bust studies). The horn and wing passes both use A01.. and H01.., so always include the region.
 - Licence is the normalised short form of what the source page said when it was collected (public domain `PD`, `CC0`, `CC-BY-x`, `CC-BY-SA-x`, one `GFDL-1.2`). No NonCommercial or NoDerivatives material is listed. **Re-check the licence on the page URL before ever redistributing an image**; attribution (creator + licence + page) is required for the CC-BY and CC-BY-SA entries and share-alike applies to the CC-BY-SA ones.
 - Images are kept outside the repository. Internal review copies only; do not commit them.
 - Left out because their licence status is unclear: one historical medical photograph of a human caudal appendage (listed as Commons CC-BY-4.0 but the holding collection now says in copyright) and one modern commercial figurine photograph.
 - 328 unique images are listed (357 entries were collected; 27 were the same picture filed under a second region and are noted as "also" on the first entry).
 - The `plume` pass adds 75 more (none of them already listed), 403 in all. Its licences are `PD`, `PD-US` (the twelve book plates: public domain in the United States, published 1906; their author died in 1962, so check before use where the term runs from the author's death), `CC0`, `CC-BY-2.0`, `CC-BY-4.0` and `CC-BY-SA-2.0`.
 - The centaur abdomen study adds two public domain plates from Gray's Anatomy, bringing the total to 405.
+- The species studies add nine photographs of scales, fins and fur, bringing the total to 414.
 
 ## Key numbers
 
@@ -463,6 +464,22 @@ Collected for the question of why the feathered wing and its feathers look wrong
 | `plume/F20` | Eagle Feather | Silver The Funky Unicorn | CC-BY-2.0 | https://www.flickr.com/photos/78154062@N02/7422740716 | Eagle feather on shingle: the same at a distance. |  |
 
 Listed by the searches but not downloaded, so not described and not counted (Wikimedia's file host refused nearly every request from this session's network; fetch and look at them before using them). Licences as the search reported them: `Birdwing.svg` (labelled wing topography, CC-BY-SA-2.5), `BirdWingFeatherSketch.svg` (PD), `Wing taxis.jpg` (PD), `Koerperteile der voegel.png` (CC0), `1911 EB Wing muscles of a Goose.png` (PD), `Types de plumes. - Larousse pour tous, -1907-1910-.jpg` (PD), `Feather zipping microstructure.svg` (CC0), `Buteo buteo primary secondary.jpg` (CC-BY-2.5), `Bird wing specimens.jpg` (CC-BY-SA-3.0), `Patagioenas fasciata wing specimens` (CC-BY-2.0), `Miscellaneous bird wings in Biology Preparation Lab - Burke Museum - 01` (CC-BY-SA-3.0), `Swan.spreads.wings.arp.jpg` (PD), all on Wikimedia Commons.
+
+### Species studies (9)
+
+These references informed the [three busts](species_study.md). The notes describe visible features of the animals. The forms that join them to a human face are interpretations.
+
+| ref | title | creator | licence | page | what it shows |
+|---|---|---|---|---|---|
+| `species/R01` | Green iguana head close-up | Gizm07 | CC-BY-SA-3.0 | https://commons.wikimedia.org/wiki/File:Green_iguana_head_close-up.jpg | The jaw has broad shields. A finer mosaic follows the brow and closes around the eye. |
+| `species/R02` | Iguana iguana head | Ianaré Sévi | CC-BY-3.0 | https://commons.wikimedia.org/wiki/File:Iguana_iguana_head.jpg | Small scales turn around the large cheek plate and run in fine rows over the throat. |
+| `species/R03` | Close-up head and shoulder shot of iguana looking to the left | Jan P. Zegarra, USFWS | PD | https://commons.wikimedia.org/wiki/File:Close-up_head_and_shoulder_shot_of_iguana_looking_to_the_left.jpg | A low brow shades the eye. Raised scales follow the cheek and give way to softer folds over the neck. |
+| `species/R04` | Dorsal view of snake scales | Carruxton | CC-BY-SA-4.0 | https://commons.wikimedia.org/wiki/File:Dorsal_View_of_Snake_Scales.jpg | A narrow keel runs along each of the tapered overlapping scales. |
+| `species/A01` | Fish scales | Rajesh dangi | CC-BY-2.5 | https://commons.wikimedia.org/wiki/File:Fish_scales.jpg | Adjacent rows are offset. Scale size and row direction vary across the flank. |
+| `species/A02` | Carassius auratus, cycloid scales detail | MAKY.OREL | CC0 | https://commons.wikimedia.org/wiki/File:Osteichthyes_-_Carassius_auratus_(cycloid_scales_detail).jpg | The exposed arcs fit between the scales in the preceding row. |
+| `species/A03` | Silver scales | Lisa Hupp, USFWS | PD | https://commons.wikimedia.org/wiki/File:Silver_scales_(35821584865).jpg | The rays spread apart as the fin widens. The membrane reaches between them. |
+| `species/M01` | Lynx lynx, Bristol Zoo | Ralph Schmode | PD | https://commons.wikimedia.org/wiki/File:Lynx_lynx.jpg | Fur fans out under the eyes and turns down at the edges of the jaw. The ears have narrow tufts. |
+| `species/M02` | Vulpes vulpes face | U.S. Fish and Wildlife Service | PD | https://commons.wikimedia.org/wiki/File:Vulpes_vulpes_face.jpg | The cupped ears have thick rims. Short hair across the muzzle changes direction toward the cheek. |
 
 ### Skin transition around a protrusion (38)
 
